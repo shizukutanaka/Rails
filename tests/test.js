@@ -552,5 +552,66 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
   eq(rep.trains[1].stops[0].arr, 575, 'repeatTrain: 複製どうしは stops を共有しない');
 }
 
+// ---- importJSON の入口ガード (不正な構造を理由のあるエラーで拒否する) ----
+{
+  function expectInvalid(mutate, label) {
+    const data = C.sampleData();
+    mutate(data);
+    let err = null;
+    try { C.importJSON(JSON.stringify(data)); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message === 'invalid timetable JSON', label);
+  }
+  expectInvalid(d => { d.stations[0] = null; }, 'importJSON: stations の要素が null なら拒否');
+  expectInvalid(d => { d.stations[1] = '駅名'; }, 'importJSON: stations の要素が文字列なら拒否');
+  expectInvalid(d => { d.types[0] = null; }, 'importJSON: types の要素が null なら拒否');
+  expectInvalid(d => { d.types[1] = '普通'; }, 'importJSON: types の要素が文字列なら拒否');
+  expectInvalid(d => { d.diagrams[0] = null; }, 'importJSON: diagrams の要素が null なら拒否');
+  expectInvalid(d => { d.diagrams[0] = '平日'; }, 'importJSON: diagrams の要素が文字列なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains = '列車'; }, 'importJSON: trains が文字列なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains = 3; }, 'importJSON: trains が数値なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains[0] = null; }, 'importJSON: 列車の要素が null なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains[0] = '101'; }, 'importJSON: 列車の要素が文字列なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains[0].stops = '停車'; }, 'importJSON: stops が文字列なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains[0].stops = 5; }, 'importJSON: stops が数値なら拒否');
+  expectInvalid(d => { d.diagrams[0].trains[0].stops = { s: 1 }; }, 'importJSON: stops がオブジェクトなら拒否');
+
+  // trains / stops が null・未定義のときは空として扱う
+  {
+    const data = C.sampleData();
+    delete data.diagrams[1].trains;
+    const tr = data.diagrams[0].trains[0];
+    delete tr.stops;
+    const imported = C.importJSON(JSON.stringify(data));
+    deepEq(imported.diagrams[1].trains, [], 'importJSON: trains が無ければ空配列');
+    eq(imported.diagrams[0].trains[0].stops.length, data.stations.length, 'importJSON: stops が無ければ駅数まで newStop で埋まる');
+    deepEq(imported.diagrams[0].trains[0].stops[0], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: 埋めた停車は newStop 相当');
+  }
+
+  // stops の要素が null 等なら位置を保ったまま newStop に置き換える
+  {
+    const data = C.sampleData();
+    const stops = data.diagrams[0].trains[0].stops;
+    const keep0 = JSON.parse(JSON.stringify(stops[0]));
+    const keep5 = JSON.parse(JSON.stringify(stops[5]));
+    stops[2] = null;
+    stops[3] = '経由';
+    stops[4] = [1, 2];
+    const imported = C.importJSON(JSON.stringify(data));
+    const got = imported.diagrams[0].trains[0].stops;
+    eq(got.length, 6, 'importJSON: 不正な停車を置き換えても駅数は保たれる');
+    deepEq(got[0], keep0, 'importJSON: 正常な停車(先頭)はそのまま');
+    deepEq(got[5], keep5, 'importJSON: 正常な停車(末尾)はそのまま');
+    deepEq(got[2], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: null の停車はその位置で newStop に');
+    deepEq(got[3], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: 文字列の停車はその位置で newStop に');
+    deepEq(got[4], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: 配列の停車はその位置で newStop に');
+  }
+
+  // 正常な sampleData の JSON 往復は従来どおり一致する
+  {
+    const orig = C.sampleData();
+    deepEq(C.importJSON(C.exportJSON(orig)), JSON.parse(JSON.stringify(orig)), 'importJSON: sampleData の JSON 往復は一致する');
+  }
+}
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
