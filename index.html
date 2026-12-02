@@ -1320,7 +1320,7 @@ var RailsCore = (function () {
     var data = JSON.parse(text);
     function invalid() { throw new Error('invalid timetable JSON'); }
     function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-    function timeOrNull(v) { return typeof v === 'number' && Number.isFinite(v) ? v : null; }
+    function timeOrNull(v) { return Number.isInteger(v) && v >= 180 && v <= 1679 ? v : null; }
     if (!data || !Array.isArray(data.stations) || !Array.isArray(data.types) || !Array.isArray(data.diagrams)) {
       invalid();
     }

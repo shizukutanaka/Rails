@@ -641,6 +641,28 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     const orig = C.sampleData();
     deepEq(C.importJSON(C.exportJSON(orig)), JSON.parse(JSON.stringify(orig)), 'importJSON: sampleData の JSON 往復は一致する');
   }
+
+  // 時刻は 3:00〜27:59 (180〜1679 分) の整数だけを保持する
+  {
+    const data = C.sampleData();
+    const stops = data.diagrams[0].trains[0].stops;
+    stops[0].arr = 5000;
+    stops[1].dep = -100;
+    stops[2].arr = 360.5;
+    stops[3].arr = 180;
+    stops[3].dep = 1679;
+    stops[4].arr = 5000;
+    stops[4].dep = 540;
+    const imported = C.importJSON(JSON.stringify(data));
+    const got = imported.diagrams[0].trains[0].stops;
+    eq(got[0].arr, null, 'importJSON: 範囲外 (大) の arr は null に');
+    eq(got[1].dep, null, 'importJSON: 範囲外 (負) の dep は null に');
+    eq(got[2].arr, null, 'importJSON: 小数の arr は null に');
+    eq(got[3].arr, 180, 'importJSON: 境界値 180 の arr は保持');
+    eq(got[3].dep, 1679, 'importJSON: 境界値 1679 の dep は保持');
+    eq(got[4].arr, null, 'importJSON: 正常な dep がある停車でも範囲外の arr は null に');
+    eq(got[4].dep, 540, 'importJSON: 範囲外の arr を null 化しても正常な dep は保持');
+  }
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
