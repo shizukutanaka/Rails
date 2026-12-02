@@ -606,6 +606,36 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     deepEq(got[4], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: 配列の停車はその位置で newStop に');
   }
 
+  // stop の s / arr / dep と列車の typeIndex を正規化する
+  {
+    const data = C.sampleData();
+    const stops = data.diagrams[0].trains[0].stops;
+    const normal = JSON.parse(JSON.stringify(stops[0]));
+    stops[1].s = '1';
+    stops[2].s = 99;
+    stops[3].arr = '9:05';
+    data.diagrams[0].trains[0].typeIndex = 99;
+    data.diagrams[0].trains[1].typeIndex = '1';
+    const imported = C.importJSON(JSON.stringify(data));
+    const got = imported.diagrams[0].trains[0].stops;
+    deepEq(got[1], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: s が文字列の停車は newStop に');
+    deepEq(got[2], { s: STOP.NONE, arr: null, dep: null }, 'importJSON: s が範囲外の停車は newStop に');
+    eq(got[3].arr, null, 'importJSON: arr が文字列なら null に');
+    eq(got[3].dep, 376, 'importJSON: arr が文字列でも正常な dep は保持');
+    eq(imported.diagrams[0].trains[0].typeIndex, 0, 'importJSON: 範囲外の typeIndex は 0 に');
+    eq(imported.diagrams[0].trains[1].typeIndex, 0, 'importJSON: 文字列の typeIndex は 0 に');
+    deepEq(got[0], normal, 'importJSON: 正常な停車はそのまま保持');
+  }
+
+  // JSON テキストの 1e999 は Infinity になるため arr に保持しない
+  {
+    const data = C.sampleData();
+    data.diagrams[0].trains[0].stops[1].arr = 54321;
+    const text = JSON.stringify(data).replace('"arr":54321', '"arr":1e999');
+    const imported = C.importJSON(text);
+    eq(imported.diagrams[0].trains[0].stops[1].arr, null, 'importJSON: JSON テキストの 1e999 (Infinity) の arr は null に');
+  }
+
   // 正常な sampleData の JSON 往復は従来どおり一致する
   {
     const orig = C.sampleData();

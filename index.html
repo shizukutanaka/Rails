@@ -1320,6 +1320,7 @@ var RailsCore = (function () {
     var data = JSON.parse(text);
     function invalid() { throw new Error('invalid timetable JSON'); }
     function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+    function timeOrNull(v) { return typeof v === 'number' && Number.isFinite(v) ? v : null; }
     if (!data || !Array.isArray(data.stations) || !Array.isArray(data.types) || !Array.isArray(data.diagrams)) {
       invalid();
     }
@@ -1340,7 +1341,13 @@ var RailsCore = (function () {
         } else if (!Array.isArray(tr.stops)) {
           invalid();
         }
-        tr.stops = tr.stops.map(function (sp) { return isObj(sp) ? sp : newStop(); });
+        if (!Number.isInteger(tr.typeIndex) || tr.typeIndex < 0 || tr.typeIndex >= data.types.length) tr.typeIndex = 0;
+        tr.stops = tr.stops.map(function (sp) {
+          if (!isObj(sp) || !Number.isInteger(sp.s) || sp.s < STOP.NONE || sp.s > STOP.SKIP) return newStop();
+          sp.arr = timeOrNull(sp.arr);
+          sp.dep = timeOrNull(sp.dep);
+          return sp;
+        });
         while (tr.stops.length < data.stations.length) tr.stops.push(newStop());
         tr.stops.length = data.stations.length;
       });
