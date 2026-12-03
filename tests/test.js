@@ -663,6 +663,60 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     eq(got[4].arr, null, 'importJSON: 正常な dep がある停車でも範囲外の arr は null に');
     eq(got[4].dep, 540, 'importJSON: 範囲外の arr を null 化しても正常な dep は保持');
   }
+
+  // 文字列フィールドは文字列だけを保持し、不正値は既定値に正規化する
+  {
+    const data = C.sampleData();
+    data.lineName = { text: '青葉線' };
+    data.stations[0].name = { text: '青葉' };
+    data.stations[1].name = ' 新町 ';
+    data.types[0].name = { text: '普通' };
+    data.types[0].abbr = 1;
+    data.types[0].color = { hex: '#000000' };
+    data.types[1].name = ' 快速 ';
+    data.types[1].abbr = ' 快 ';
+    data.types[1].color = 'e60012';
+    data.types[2].color = '#E60012';
+    data.diagrams[0].name = ['平日'];
+    data.diagrams[1].name = ' 土休日 ';
+    const badTrain = data.diagrams[0].trains[0];
+    badTrain.number = { text: '101' };
+    badTrain.name = 101;
+    badTrain.note = ['乗換'];
+    badTrain.direction = 'east';
+    const goodTrain = data.diagrams[0].trains[5];
+    goodTrain.number = ' 102 ';
+    goodTrain.name = ' あさま ';
+    goodTrain.note = ' 平日のみ ';
+    goodTrain.direction = 'up';
+
+    const imported = C.importJSON(JSON.stringify(data));
+    eq(imported.lineName, '', 'importJSON: 非文字列の lineName は空文字に');
+    eq(imported.stations[0].name, '', 'importJSON: 非文字列の駅名は空文字に');
+    eq(imported.stations[1].name, ' 新町 ', 'importJSON: 正常な駅名は空白も含めて保持');
+    eq(imported.types[0].name, '', 'importJSON: 非文字列の種別名は空文字に');
+    eq(imported.types[0].abbr, '', 'importJSON: 非文字列の種別略称は空文字に');
+    eq(imported.types[0].color, '#000000', 'importJSON: 非文字列の種別色は #000000 に');
+    eq(imported.types[1].name, ' 快速 ', 'importJSON: 正常な種別名は空白も含めて保持');
+    eq(imported.types[1].abbr, ' 快 ', 'importJSON: 正常な種別略称は空白も含めて保持');
+    eq(imported.types[1].color, '#000000', 'importJSON: # のない種別色は #000000 に');
+    eq(imported.types[2].color, '#E60012', 'importJSON: 正常な種別色は大文字小文字を変えず保持');
+    eq(imported.diagrams[0].name, '', 'importJSON: 非文字列のダイヤ名は空文字に');
+    eq(imported.diagrams[1].name, ' 土休日 ', 'importJSON: 正常なダイヤ名は空白も含めて保持');
+
+    const normalizedBad = imported.diagrams[0].trains[0];
+    eq(normalizedBad.number, '', 'importJSON: 非文字列の列車番号は空文字に');
+    eq(normalizedBad.name, '', 'importJSON: 非文字列の列車名は空文字に');
+    eq(normalizedBad.note, '', 'importJSON: 非文字列の備考は空文字に');
+    eq(normalizedBad.direction, 'down', 'importJSON: 不正な direction は down に');
+    const normalizedGood = imported.diagrams[0].trains[5];
+    eq(normalizedGood.number, ' 102 ', 'importJSON: 正常な列車番号は空白も含めて保持');
+    eq(normalizedGood.name, ' あさま ', 'importJSON: 正常な列車名は空白も含めて保持');
+    eq(normalizedGood.note, ' 平日のみ ', 'importJSON: 正常な備考は空白も含めて保持');
+    eq(normalizedGood.direction, 'up', 'importJSON: 正常な direction up は保持');
+
+    ok(!C.toOudia(imported).includes('[object Object]'), 'importJSON: 正規化後の OuDia 出力に [object Object] が出ない');
+  }
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
