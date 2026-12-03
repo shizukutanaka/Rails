@@ -1321,14 +1321,24 @@ var RailsCore = (function () {
     function invalid() { throw new Error('invalid timetable JSON'); }
     function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
     function timeOrNull(v) { return Number.isInteger(v) && v >= 180 && v <= 1679 ? v : null; }
+    function strOrEmpty(v) { return typeof v === 'string' ? v : ''; }
     if (!data || !Array.isArray(data.stations) || !Array.isArray(data.types) || !Array.isArray(data.diagrams)) {
       invalid();
     }
-    data.stations.forEach(function (st) { if (!isObj(st)) invalid(); });
-    data.types.forEach(function (ty) { if (!isObj(ty)) invalid(); });
-    data.lineName = data.lineName || '';
+    data.stations.forEach(function (st) {
+      if (!isObj(st)) invalid();
+      st.name = strOrEmpty(st.name);
+    });
+    data.types.forEach(function (ty) {
+      if (!isObj(ty)) invalid();
+      ty.name = strOrEmpty(ty.name);
+      ty.abbr = strOrEmpty(ty.abbr);
+      ty.color = typeof ty.color === 'string' && /^#[0-9a-f]{6}$/i.test(ty.color) ? ty.color : '#000000';
+    });
+    data.lineName = strOrEmpty(data.lineName);
     data.diagrams.forEach(function (dia) {
       if (!isObj(dia)) invalid();
+      dia.name = strOrEmpty(dia.name);
       if (dia.trains == null) {
         dia.trains = [];
       } else if (!Array.isArray(dia.trains)) {
@@ -1336,6 +1346,10 @@ var RailsCore = (function () {
       }
       dia.trains.forEach(function (tr) {
         if (!isObj(tr)) invalid();
+        tr.number = strOrEmpty(tr.number);
+        tr.name = strOrEmpty(tr.name);
+        tr.note = strOrEmpty(tr.note);
+        if (tr.direction !== 'up' && tr.direction !== 'down') tr.direction = 'down';
         if (tr.stops == null) {
           tr.stops = [];
         } else if (!Array.isArray(tr.stops)) {
