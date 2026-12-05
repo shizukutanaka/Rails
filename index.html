@@ -95,6 +95,11 @@
 'use strict';
 var RailsCore = (function () {
   var STOP = { NONE: 0, STOP: 1, PASS: 2, SKIP: 3 };
+  // 実在の路線・ダイヤ規模に対して十分な余裕を持たせた importJSON の件数上限。
+  var MAX_STATIONS = 1000;
+  var MAX_TYPES = 100;
+  var MAX_DIAGRAMS = 100;
+  var MAX_TRAINS_PER_DIAGRAM = 5000;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -1325,6 +1330,9 @@ var RailsCore = (function () {
     if (!data || !Array.isArray(data.stations) || !Array.isArray(data.types) || !Array.isArray(data.diagrams)) {
       invalid();
     }
+    if (data.stations.length > MAX_STATIONS || data.types.length > MAX_TYPES || data.diagrams.length > MAX_DIAGRAMS) {
+      invalid();
+    }
     data.stations.forEach(function (st) {
       if (!isObj(st)) invalid();
       st.name = strOrEmpty(st.name);
@@ -1344,6 +1352,7 @@ var RailsCore = (function () {
       } else if (!Array.isArray(dia.trains)) {
         invalid();
       }
+      if (dia.trains.length > MAX_TRAINS_PER_DIAGRAM) invalid();
       dia.trains.forEach(function (tr) {
         if (!isObj(tr)) invalid();
         tr.number = strOrEmpty(tr.number);

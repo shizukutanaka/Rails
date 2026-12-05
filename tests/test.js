@@ -575,6 +575,39 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
   expectInvalid(d => { d.diagrams[0].trains[0].stops = 5; }, 'importJSON: stops が数値なら拒否');
   expectInvalid(d => { d.diagrams[0].trains[0].stops = { s: 1 }; }, 'importJSON: stops がオブジェクトなら拒否');
 
+  function repeatItems(count, make) {
+    return Array.from({ length: count }, function (_, i) { return make(i); });
+  }
+  function countData(stationCount, typeCount, diagramCount, trainCount) {
+    return {
+      lineName: '上限線',
+      stations: repeatItems(stationCount, i => ({ name: '駅' + i })),
+      types: repeatItems(typeCount, i => ({ name: '種別' + i, abbr: '種' + i, color: '#000000' })),
+      diagrams: repeatItems(diagramCount, i => ({
+        name: 'ダイヤ' + i,
+        trains: repeatItems(trainCount, () => ({}))
+      }))
+    };
+  }
+  function expectCountInvalid(data, label) {
+    let err = null;
+    try { C.importJSON(JSON.stringify(data)); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message === 'invalid timetable JSON', label);
+  }
+  function expectCountAccepted(data, label) {
+    let err = null;
+    try { C.importJSON(JSON.stringify(data)); } catch (e) { err = e; }
+    ok(!err, label);
+  }
+  expectCountInvalid(countData(1001, 1, 1, 1), 'importJSON: stations が 1001 件なら拒否');
+  expectCountAccepted(countData(1000, 1, 1, 1), 'importJSON: stations が 1000 件なら受理');
+  expectCountInvalid(countData(1, 101, 1, 1), 'importJSON: types が 101 件なら拒否');
+  expectCountAccepted(countData(1, 100, 1, 1), 'importJSON: types が 100 件なら受理');
+  expectCountInvalid(countData(1, 1, 101, 1), 'importJSON: diagrams が 101 件なら拒否');
+  expectCountAccepted(countData(1, 1, 100, 1), 'importJSON: diagrams が 100 件なら受理');
+  expectCountInvalid(countData(1, 1, 1, 5001), 'importJSON: 1ダイヤの trains が 5001 件なら拒否');
+  expectCountAccepted(countData(1, 1, 1, 5000), 'importJSON: 1ダイヤの trains が 5000 件なら受理');
+
   // trains / stops が null・未定義のときは空として扱う
   {
     const data = C.sampleData();
