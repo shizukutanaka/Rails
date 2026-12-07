@@ -137,6 +137,14 @@ ok(oudText.includes('EkiJikoku=1;600,'), '始発は発時刻のみ単記 (1;600)
 ok(oudText.includes('1;2426/'), '終着は着時刻+スラッシュ (24:26 -> 1;2426/)');
 deepEq(normalize(C.fromOudia(oudText)), normalize(sample), 'OuDia 往復で一致');
 
+// 改行を含む名前は OuDia の行構造を壊し、再読み込み時に駅や列車を注入できるため書き出さない
+const injectedStation = JSON.parse(JSON.stringify(sample));
+injectedStation.stations[0].name = '青葉\r\n.\r\nEki.\r\nEkimei=注入駅\r\n.';
+let oudInjectionError = null;
+try { C.toOudia(injectedStation); } catch (e) { oudInjectionError = e; }
+ok(oudInjectionError instanceof Error && /line break/.test(oudInjectionError.message),
+  'OuDia書出: 改行を含む駅名は理由つきで拒否');
+
 // ---- 実在形式に近い .oud 断片のパース ----
 const snippet = [
   'FileType=OuDia.1.02',
