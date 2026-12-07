@@ -101,6 +101,20 @@ var RailsCore = (function () {
   var MAX_DIAGRAMS = 100;
   var MAX_TRAINS_PER_DIAGRAM = 5000;
 
+  function checkCounts(data) {
+    var problems = [];
+    function over(label, count, max) {
+      if (count > max) problems.push(label + ' ' + count + ' > ' + max + ' (over limit by ' + (count - max) + ')');
+    }
+    over('stations', data.stations.length, MAX_STATIONS);
+    over('types', data.types.length, MAX_TYPES);
+    over('diagrams', data.diagrams.length, MAX_DIAGRAMS);
+    data.diagrams.forEach(function (dia, i) {
+      over('diagram ' + i + ' trains', dia.trains.length, MAX_TRAINS_PER_DIAGRAM);
+    });
+    if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
+  }
+
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   // 時刻文字列 -> 0:00 からの分 (24:00-27:59 は 1440-1679)。不正なら null。
@@ -486,6 +500,7 @@ var RailsCore = (function () {
       return { name: d.props.DiaName || 'ダイヤ', trains: trains };
     });
     if (!data.diagrams.length) data.diagrams = [{ name: '平日', trains: [] }];
+    checkCounts(data);
     return data;
   }
 
@@ -982,6 +997,7 @@ var RailsCore = (function () {
       types: [{ name: typeName, abbr: typeAbbr, color: typeColor }],
       diagrams: diagrams
     };
+    checkCounts(data);
     var trainCount = 0;
     diagrams.forEach(function (d) { trainCount += d.trains.length; });
     var items = [];

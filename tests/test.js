@@ -752,5 +752,135 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
   }
 }
 
+
+// ---- fromOudia / fromGtfs の件数上限 ----
+{
+  function repeatItems(count, make) {
+    return Array.from({ length: count }, function (_, i) { return make(i); });
+  }
+  function oudiaCountText(stationCount, typeCount, diagramCount, trainCount) {
+    const lines = ['FileType=OuDia.1.02', 'Rosen.', 'Rosenmei=上限線'];
+    for (let i = 0; i < stationCount; i++) {
+      lines.push('Eki.', 'Ekimei=駅' + i, 'Ekijikokukeisiki=Jikokukeisiki_Hatsuchaku', 'Ekikibo=Ekikibo_Ippan', '.');
+    }
+    for (let i = 0; i < typeCount; i++) {
+      lines.push('Ressyasyubetsu.', 'Syubetsumei=種別' + i, 'Ryakusyou=種' + i, 'DiagramSenColor=00000000', '.');
+    }
+    for (let d = 0; d < diagramCount; d++) {
+      lines.push('Dia.', 'DiaName=ダイヤ' + d, 'Kudari.');
+      for (let t = 0; t < trainCount; t++) {
+        lines.push('Ressya.', 'Houkou=Kudari', 'Syubetsu=0', 'Ressyabangou=' + t, 'EkiJikoku=1;600,1;610/', '.');
+      }
+      lines.push('.', '.');
+    }
+    lines.push('.', 'FileTypeAppComment=Rails');
+    return lines.join('\r\n') + '\r\n';
+  }
+  function expectCapError(makeInput, convert, detail, label) {
+    let err = null;
+    try { convert(makeInput()); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message.indexOf(detail) >= 0,
+      label + (err ? ' (got: ' + err.message + ')' : ' (受理されてしまった)'));
+  }
+  function expectCapAccepted(makeInput, convert, check, label) {
+    let err = null, result = null;
+    try { result = convert(makeInput()); } catch (e) { err = e; }
+    ok(!err && check(result), label + (err ? ' (got: ' + err.message + ')' : ''));
+  }
+
+  expectCapError(
+    () => oudiaCountText(1001, 1, 1, 0),
+    C.fromOudia,
+    'stations 1001 > 1000 (over limit by 1)',
+    'fromOudia: stations が 1001 件なら理由つきで拒否'
+  );
+  expectCapAccepted(
+    () => oudiaCountText(1000, 1, 1, 0),
+    C.fromOudia,
+    data => data.stations.length === 1000,
+    'fromOudia: stations が 1000 件なら受理'
+  );
+  expectCapError(
+    () => oudiaCountText(2, 1, 1, 5001),
+    C.fromOudia,
+    'trains 5001 > 5000 (over limit by 1)',
+    'fromOudia: 1ダイヤの trains が 5001 件なら理由つきで拒否'
+  );
+  expectCapAccepted(
+    () => oudiaCountText(2, 1, 1, 5000),
+    C.fromOudia,
+    data => data.diagrams[0].trains.length === 5000,
+    'fromOudia: 1ダイヤの trains が 5000 件なら受理'
+  );
+  expectCapError(
+    () => oudiaCountText(2, 101, 1, 0),
+    C.fromOudia,
+    'types 101 > 100 (over limit by 1)',
+    'fromOudia: types が 101 件なら理由つきで拒否'
+  );
+  expectCapError(
+    () => oudiaCountText(2, 1, 101, 0),
+    C.fromOudia,
+    'diagrams 101 > 100 (over limit by 1)',
+    'fromOudia: diagrams が 101 件なら理由つきで拒否'
+  );
+
+  function gtfsCountFeed(trainCount) {
+    const trips = ['route_id,service_id,trip_id,direction_id,trip_short_name'];
+    const times = ['trip_id,arrival_time,departure_time,stop_id,stop_sequence'];
+    for (let i = 0; i < trainCount; i++) {
+      const id = 'T' + i;
+      trips.push('R1,WD,' + id + ',0,' + i);
+      times.push(id + ',,08:00:00,S1,1', id + ',08:10:00,,S2,2');
+    }
+    return {
+      'stops.txt': 'stop_id,stop_name\nS1,北\nS2,南\n',
+      'routes.txt': 'route_id,route_long_name,route_type\nR1,上限線,2\n',
+      'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n' +
+        'WD,1,1,1,1,1,1,1,20260101,20261231\n',
+      'trips.txt': trips.join('\n') + '\n',
+      'stop_times.txt': times.join('\n') + '\n'
+    };
+  }
+  expectCapError(
+    () => gtfsCountFeed(5001),
+    C.fromGtfs,
+    'trains 5001 > 5000 (over limit by 1)',
+    'fromGtfs: 1ダイヤの trains が 5001 件なら理由つきで拒否'
+  );
+  expectCapAccepted(
+    () => gtfsCountFeed(5000),
+    C.fromGtfs,
+    res => res.data.diagrams[0].trains.length === 5000,
+    'fromGtfs: 1ダイヤの trains が 5000 件なら受理'
+  );
+
+  function gtfsDiagramCountFeed(diagramCount) {
+    const calendar = ['service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date'];
+    const trips = ['route_id,service_id,trip_id,direction_id,trip_short_name'];
+    const times = ['trip_id,arrival_time,departure_time,stop_id,stop_sequence'];
+    for (let i = 0; i < diagramCount; i++) {
+      const bits = repeatItems(7, j => ((i + 1) & (1 << j)) ? '1' : '0').join('');
+      calendar.push('SV' + i + ',' + bits.split('').join(',') + ',20260101,20261231');
+      trips.push('R1,SV' + i + ',T' + i + ',0,' + i);
+      times.push('T' + i + ',,08:00:00,S1,1', 'T' + i + ',08:10:00,,S2,2');
+    }
+    return {
+      'stops.txt': 'stop_id,stop_name\nS1,北\nS2,南\n',
+      'routes.txt': 'route_id,route_long_name,route_type\nR1,上限線,2\n',
+      'calendar.txt': calendar.join('\n') + '\n',
+      'trips.txt': trips.join('\n') + '\n',
+      'stop_times.txt': times.join('\n') + '\n'
+    };
+  }
+  expectCapError(
+    () => gtfsDiagramCountFeed(101),
+    C.fromGtfs,
+    'diagrams 101 > 100 (over limit by 1)',
+    'fromGtfs: diagrams が 101 件なら理由つきで拒否'
+  );
+}
+
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
