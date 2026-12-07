@@ -763,8 +763,13 @@ var RailsCore = (function () {
   }
 
   function parseCsv(text) {
-    var rows = [], row = [], field = '', inQuotes = false;
+    var rows = [], row = [], field = '', inQuotes = false, fieldQuoted = false;
     var s = String(text);
+    function pushField() {
+      row.push({ value: field, quoted: fieldQuoted });
+      field = '';
+      fieldQuoted = false;
+    }
     for (var i = 0; i < s.length; i++) {
       var c = s[i];
       if (inQuotes) {
@@ -772,25 +777,29 @@ var RailsCore = (function () {
           if (s[i + 1] === '"') { field += '"'; i++; }
           else inQuotes = false;
         } else field += c;
-      } else if (c === '"' && field === '') inQuotes = true;
-      else if (c === ',') { row.push(field); field = ''; }
-      else if (c === '\n') { row.push(field); field = ''; rows.push(row); row = []; }
+      } else if (c === '"' && field === '') { inQuotes = true; fieldQuoted = true; }
+      else if (c === ',') pushField();
+      else if (c === '\n') { pushField(); rows.push(row); row = []; }
       else if (c !== '\r') field += c;
     }
-    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    if (field !== '' || fieldQuoted || row.length) { pushField(); rows.push(row); }
     return rows;
   }
 
   function csvObjects(text) {
     var rows = parseCsv(text).filter(function (r) {
-      return r.length > 1 || (r.length === 1 && r[0].trim() !== '');
+      return r.length > 1 || (r.length === 1 && r[0].value.trim() !== '');
     });
     if (!rows.length) return [];
-    var head = rows[0].map(function (h) { return h.trim(); });
+    var head = rows[0].map(function (h) { return h.value.trim(); });
     var out = [];
     for (var i = 1; i < rows.length; i++) {
       var obj = {};
-      for (var j = 0; j < head.length; j++) obj[head[j]] = rows[i][j] != null ? rows[i][j].trim() : '';
+      for (var j = 0; j < head.length; j++) {
+        var cell = rows[i][j];
+        var value = cell != null ? cell.value : '';
+        obj[head[j]] = cell != null && cell.quoted ? value : value.trim();
+      }
       out.push(obj);
     }
     return out;
@@ -1121,7 +1130,7 @@ var RailsCore = (function () {
 
   function csvEscape(v) {
     var s = v == null ? '' : String(v);
-    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    return /[",\n\r]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function csvText(rows) {
     return rows.map(function (r) { return r.map(csvEscape).join(','); }).join('\n') + '\n';
