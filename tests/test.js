@@ -218,6 +218,52 @@ eq(lateNight.diagrams[0].trains[0].stops[1].dep, 1500, 'OuDia読込: 深夜の 2
 const lastMinute = C.fromOudia(snippetWithTime('2;2759'));
 eq(lastMinute.diagrams[0].trains[0].stops[1].dep, 1679, 'OuDia読込: 境界値 2759 は保持');
 
+
+// ---- OuDia のバイト列デコード ----
+function bytesFromHex(hex) {
+  return new Uint8Array(hex.match(/../g).map(function (x) { return parseInt(x, 16); }));
+}
+function concatBytes(parts) {
+  let len = 0;
+  parts.forEach(function (p) { len += p.length; });
+  const out = new Uint8Array(len);
+  let pos = 0;
+  parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+  return out;
+}
+function cp932OudiaFixture(nameHex) {
+  const enc = new TextEncoder();
+  const name = bytesFromHex(nameHex);
+  return concatBytes([
+    enc.encode(['FileType=OuDia.1.02', 'Rosen.', 'Rosenmei=CP932Line', 'Eki.', 'Ekimei='].join('\r\n')),
+    name,
+    enc.encode('\r\n' + [
+      'Ekijikokukeisiki=Jikokukeisiki_Hatsuchaku', 'Ekikibo=Ekikibo_Ippan', '.',
+      'Eki.', 'Ekimei=End', 'Ekijikokukeisiki=Jikokukeisiki_Hatsuchaku', 'Ekikibo=Ekikibo_Ippan', '.',
+      'Ressyasyubetsu.', 'Syubetsumei=Local', 'Ryakusyou=L', 'DiagramSenColor=00000000', '.',
+      'Dia.', 'DiaName=All', 'Kudari.', 'Ressya.', 'Houkou=Kudari', 'Syubetsu=0', 'Ressyabangou=1', 'Ressyamei='
+    ].join('\r\n')),
+    name,
+    enc.encode('\r\n' + [
+      'EkiJikoku=1;600,1;610/', '.', '.', 'Nobori.', '.', '.', '.', 'FileTypeAppComment=OuDia Ver. 1.02.05', ''
+    ].join('\r\n'))
+  ]);
+}
+// ed95 8977 は CP932 では「﨑駅」だが、UTF-8 としても「핉w」と読めてしまう
+const ambiguousCp932 = cp932OudiaFixture('ed958977');
+let ambiguousUtf8Valid = false;
+try { new TextDecoder('utf-8', { fatal: true }).decode(ambiguousCp932); ambiguousUtf8Valid = true; } catch (e) {}
+ok(ambiguousUtf8Valid, 'OuDiaデコード前提: CP932 の「﨑駅」を含むバイト列は UTF-8 としても valid');
+const decodedCp932 = C.fromOudia(C.decodeOudiaBytes(ambiguousCp932));
+eq(decodedCp932.stations[0].name, '﨑駅', 'OuDiaデコード: CP932 の機種依存文字を含む駅名を保持');
+eq(decodedCp932.diagrams[0].trains[0].name, '﨑駅', 'OuDiaデコード: CP932 の機種依存文字を含む列車名を保持');
+const railsMarkedUtf8 = 'FileTypeAppComment=Rails\r\nEkimei=青葉\r\n';
+eq(C.decodeOudiaBytes(new TextEncoder().encode(railsMarkedUtf8)), railsMarkedUtf8,
+  'OuDiaデコード: Rails 書出し印のある UTF-8 は UTF-8 として読む');
+const plainUtf8 = 'Rosenmei=テスト線\r\n';
+eq(C.decodeOudiaBytes(new TextEncoder().encode(plainUtf8)), plainUtf8,
+  'OuDiaデコード: Shift_JIS と両立しない UTF-8 は従来どおり読める');
+
 // ---- GTFS 読み込み ----
 // 自作の最小フィード (実データではない) で往復を検証する
 const feedA = {
