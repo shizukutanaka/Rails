@@ -200,6 +200,24 @@ expectOudiaStructureError(missingStationDot, 'OuDia読込: 駅の閉じドット
 expectOudiaStructureError(snippet.replace('FileTypeAppComment=OuDia Ver. 1.02.05', '.\r\nFileTypeAppComment=OuDia Ver. 1.02.05'),
   'OuDia読込: 余分な閉じドットは拒否');
 
+function snippetWithTime(timeSpec) {
+  return snippet.replace('EkiJikoku=1;533,2;540,1;548/', 'EkiJikoku=1;533,' + timeSpec + ',1;548/');
+}
+function expectOudiaTimeError(text, label) {
+  let err = null;
+  try { C.fromOudia(text); } catch (e) { err = e; }
+  ok(err instanceof Error && /OuDia time error/.test(err.message),
+    label + (err ? ' (got: ' + err.message + ')' : ' (受理されてしまった)'));
+}
+expectOudiaTimeError(snippetWithTime('2;2800'), 'OuDia読込: 28:00 の通過時刻は黙って捨てず拒否');
+expectOudiaTimeError(snippetWithTime('2;960'), 'OuDia読込: 分が 60 の時刻は黙って捨てず拒否');
+expectOudiaTimeError(snippetWithTime('2;abc'), 'OuDia読込: 数値でない時刻は黙って捨てず拒否');
+expectOudiaTimeError(snippetWithTime('1;610/abc'), 'OuDia読込: 発時刻が不正なら黙って捨てず拒否');
+const lateNight = C.fromOudia(snippetWithTime('2;2500'));
+eq(lateNight.diagrams[0].trains[0].stops[1].dep, 1500, 'OuDia読込: 深夜の 2500 表記は 25:00 として保持');
+const lastMinute = C.fromOudia(snippetWithTime('2;2759'));
+eq(lastMinute.diagrams[0].trains[0].stops[1].dep, 1679, 'OuDia読込: 境界値 2759 は保持');
+
 // ---- GTFS 読み込み ----
 // 自作の最小フィード (実データではない) で往復を検証する
 const feedA = {
