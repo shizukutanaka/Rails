@@ -72,6 +72,20 @@ const segs = C.trainSegments(sample.diagrams[0].trains[2], 6); // 下り特急
 eq(segs.length, 1, '特急は1線分');
 eq(segs[0].length, 7, '特急の点は7つ (高原で着・発2点)');
 eq(segs[0][0].x, 390, '特急の始点時刻');
+const diagramRange = C.diagramTimeRange();
+deepEq(diagramRange, { start: 180, end: 1679 }, 'ダイヤグラムの表示範囲は 3:00-27:59');
+const lateTrain = Object.assign(C.newTrain(3), {
+  direction: 'down',
+  stops: [
+    { s: STOP.STOP, arr: null, dep: 1630 },
+    { s: STOP.STOP, arr: 1645, dep: 1646 },
+    { s: STOP.STOP, arr: 1679, dep: null }
+  ]
+});
+const lateSegs = C.trainSegments(lateTrain, 3);
+eq(lateSegs.length, 1, '27時台の列車は1線分');
+ok(lateSegs[0].every(p => p.x >= diagramRange.start && p.x <= diagramRange.end),
+  '27時台の列車線分はダイヤグラムの表示範囲内');
 
 // ---- 駅の挿入/削除/移動 ----
 const d2 = C.sampleData();
