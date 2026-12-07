@@ -539,7 +539,7 @@ var RailsCore = (function () {
   // RFC 1951 (deflate) の最小実装。依存ゼロで同期的に展開するためのもの。
   function inflateRaw(data) {
     var bytePos = 0, bitBuf = 0, bitCnt = 0;
-    var out = [];
+    var out = new Uint8Array(4096), outLen = 0;
     function bits(n) {
       while (bitCnt < n) {
         if (bytePos >= data.length) throw new Error('deflate: unexpected end of input');
@@ -576,9 +576,28 @@ var RailsCore = (function () {
     var LEN_EXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
     var DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
     var DIST_EXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    function reserve(needed) {
+      if (needed > GTFS_LIMITS.fileBytes) throw new Error('deflate: output too large');
+      if (needed <= out.length) return;
+      var size = out.length;
+      while (size < needed) size = Math.min(size * 2, GTFS_LIMITS.fileBytes);
+      var next = new Uint8Array(size);
+      next.set(out.subarray(0, outLen));
+      out = next;
+    }
     function emit(byte) {
-      out.push(byte);
-      if (out.length > GTFS_LIMITS.fileBytes) throw new Error('deflate: output too large');
+      reserve(outLen + 1);
+      out[outLen++] = byte;
+    }
+    function copyFrom(dist, length) {
+      reserve(outLen + length);
+      var start = outLen - dist, remaining = length;
+      while (remaining > 0) {
+        var n = Math.min(outLen - start, remaining);
+        out.set(out.subarray(start, start + n), outLen);
+        outLen += n;
+        remaining -= n;
+      }
     }
     var finalBlock = 0, i;
     while (!finalBlock) {
@@ -635,15 +654,15 @@ var RailsCore = (function () {
             var ds = decodeSym(distH);
             if (ds >= 30) throw new Error('deflate: bad distance symbol');
             var dist = DIST_BASE[ds] + bits(DIST_EXT[ds]);
-            if (dist > out.length) throw new Error('deflate: distance too far back');
-            for (i = 0; i < length; i++) emit(out[out.length - dist]);
+            if (dist > outLen) throw new Error('deflate: distance too far back');
+            copyFrom(dist, length);
           }
         }
       } else {
         throw new Error('deflate: invalid block type');
       }
     }
-    return new Uint8Array(out);
+    return out.slice(0, outLen);
   }
 
   // ZIP から必要なファイルだけをメモリに取り出す (ディスクには書かないので経路 traversal は無関係)。
@@ -685,6 +704,7 @@ var RailsCore = (function () {
       if (method === 0) content = raw.slice();
       else if (method === 8) content = inflateRaw(raw);
       else throw new Error('unsupported ZIP compression method ' + method + ': ' + name);
+      if (content.length !== usize) throw new Error('corrupt ZIP entry size: ' + name);
       if (content.length > GTFS_LIMITS.fileBytes) throw new Error('file too large in ZIP: ' + name);
       files[base] = content;
     }
