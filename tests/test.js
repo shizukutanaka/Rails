@@ -184,6 +184,22 @@ const up2 = parsed2.diagrams[0].trains.find(t => t.direction === 'up');
 eq(up2.stops[1].s, STOP.SKIP, '末尾省略された駅は経由なし');
 eq(up2.stops[0].s, STOP.SKIP, '末尾省略された駅は経由なし (2)');
 
+function expectOudiaStructureError(text, label) {
+  let err = null;
+  try { C.fromOudia(text); } catch (e) { err = e; }
+  ok(err instanceof Error && /OuDia structure/.test(err.message),
+    label + (err ? ' (got: ' + err.message + ')' : ' (受理されてしまった)'));
+}
+const truncatedRessya = snippet.split('EkiJikoku=1;533')[0] + 'EkiJikoku=1;533';
+expectOudiaStructureError(truncatedRessya, 'OuDia読込: 列車の途中で切れたファイルは拒否');
+const missingStationDot = snippet.replace(
+  'Ekijikokukeisiki=Jikokukeisiki_Hatsu\r\nEkikibo=Ekikibo_Ippan\r\n.\r\nEki.',
+  'Ekijikokukeisiki=Jikokukeisiki_Hatsu\r\nEkikibo=Ekikibo_Ippan\r\nEki.'
+);
+expectOudiaStructureError(missingStationDot, 'OuDia読込: 駅の閉じドット欠落は拒否');
+expectOudiaStructureError(snippet.replace('FileTypeAppComment=OuDia Ver. 1.02.05', '.\r\nFileTypeAppComment=OuDia Ver. 1.02.05'),
+  'OuDia読込: 余分な閉じドットは拒否');
+
 // ---- GTFS 読み込み ----
 // 自作の最小フィード (実データではない) で往復を検証する
 const feedA = {
