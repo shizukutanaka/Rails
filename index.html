@@ -444,10 +444,14 @@ var RailsCore = (function () {
   function parseOudTree(text) {
     var root = { name: '', props: {}, children: [] };
     var stack = [root];
-    String(text).split(/\r?\n/).forEach(function (rawLine) {
+    String(text).split(/\r?\n/).forEach(function (rawLine, lineIndex) {
       var line = rawLine.trim();
       if (!line) return;
-      if (line === '.') { if (stack.length > 1) stack.pop(); return; }
+      if (line === '.') {
+        if (stack.length === 1) throw new Error('OuDia structure error: unmatched closing mark at line ' + (lineIndex + 1));
+        stack.pop();
+        return;
+      }
       if (line.charAt(line.length - 1) === '.' && line.indexOf('=') < 0) {
         var node = { name: line.slice(0, -1), props: {}, children: [] };
         stack[stack.length - 1].children.push(node);
@@ -457,6 +461,9 @@ var RailsCore = (function () {
       var eq = line.indexOf('=');
       if (eq >= 0) stack[stack.length - 1].props[line.slice(0, eq)] = line.slice(eq + 1);
     });
+    if (stack.length > 1) {
+      throw new Error('OuDia structure error: unclosed ' + stack.slice(1).map(function (n) { return n.name; }).join(' > '));
+    }
     return root;
   }
   function childNodes(node, name) {
