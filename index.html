@@ -154,6 +154,14 @@ var RailsCore = (function () {
     return h * 60 + m;
   }
 
+  function parseOudTimeField(str) {
+    var s = str == null ? '' : String(str).trim();
+    if (!s) return null;
+    var t = parseOudTime(s);
+    if (t == null) throw new Error('OuDia time error: invalid time ' + s);
+    return t;
+  }
+
   function newStop() { return { s: STOP.NONE, arr: null, dep: null }; }
 
   function newTrain(stationCount) {
@@ -374,10 +382,10 @@ var RailsCore = (function () {
         var ts = semi[1];
         if (ts.indexOf('/') >= 0) {
           var ab = ts.split('/');
-          st.arr = parseOudTime(ab[0]);
-          st.dep = parseOudTime(ab[1]);
+          st.arr = parseOudTimeField(ab[0]);
+          st.dep = parseOudTimeField(ab[1]);
         } else {
-          st.dep = parseOudTime(ts);
+          st.dep = parseOudTimeField(ts);
         }
       }
       stops[idx] = st;
