@@ -541,6 +541,28 @@ const commaData = {
 ok(C.toGtfs(commaData).files['stops.txt'].includes('"甲,乙"'), 'GTFS書出: カンマを含む駅名は引用される');
 eq(C.fromGtfs(C.toGtfs(commaData).files).data.stations[0].name, '甲,乙', 'GTFS往復: カンマを含む駅名');
 
+// CSV の空白: 引用符つきの前後空白はデータとして保持し、引用符なしの余分な空白は取り除く
+const spaceNameData = {
+  lineName: '空白線',
+  stations: [{ name: ' 甲駅 ' }, { name: '乙' }],
+  types: [{ name: '空白線', abbr: '空', color: '#000000' }],
+  diagrams: [{ name: '平日', trains: [Object.assign(C.newTrain(2), {
+    number: '1', direction: 'down',
+    stops: [S(1, null, 600), S(1, 610, null)]
+  })] }]
+};
+const expSpaceName = C.toGtfs(spaceNameData);
+ok(expSpaceName.files['stops.txt'].includes('" 甲駅 "'), 'GTFS書出: 前後の空白を含む駅名は引用される');
+eq(C.fromGtfs(expSpaceName.files).data.stations[0].name, ' 甲駅 ', 'GTFS往復: 前後の空白を含む駅名');
+const quotedSpaceFeed = Object.assign({}, feedA, {
+  'stops.txt': 'stop_id,stop_name\nS1," 北浜 "\nS2,中央\nS3,南町\nS4,港南\n'
+});
+eq(C.fromGtfs(quotedSpaceFeed).data.stations[0].name, ' 北浜 ', 'GTFS: 引用符つきの前後空白は保持する');
+const unquotedSpaceFeed = Object.assign({}, feedA, {
+  'stops.txt': 'stop_id,stop_name\nS1, 北浜 \nS2,中央\nS3,南町\nS4,港南\n'
+});
+eq(C.fromGtfs(unquotedSpaceFeed).data.stations[0].name, '北浜', 'GTFS: 引用符なしの余分な空白は取り除く');
+
 // 基準便が止まらない駅も、ダミーの通過で駅の並びが保たれる
 const anchorData = {
   lineName: '分岐線',
