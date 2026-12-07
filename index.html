@@ -385,23 +385,29 @@ var RailsCore = (function () {
     return stops;
   }
 
+  function oudTextValue(value, label) {
+    var s = value == null ? '' : String(value);
+    if (/[\r\n]/.test(s)) throw new Error('OuDia export: line break in ' + label);
+    return s;
+  }
+
   function toOudia(data) {
     var lines = [];
     lines.push('FileType=OuDia.1.02');
     lines.push('Rosen.');
-    lines.push('Rosenmei=' + data.lineName);
+    lines.push('Rosenmei=' + oudTextValue(data.lineName, 'line name'));
     lines.push('KitenJikoku=300');
     data.stations.forEach(function (st) {
       lines.push('Eki.');
-      lines.push('Ekimei=' + st.name);
+      lines.push('Ekimei=' + oudTextValue(st.name, 'station name'));
       lines.push('Ekijikokukeisiki=Jikokukeisiki_Hatsuchaku');
       lines.push('Ekikibo=Ekikibo_Ippan');
       lines.push('.');
     });
     data.types.forEach(function (ty) {
       lines.push('Ressyasyubetsu.');
-      lines.push('Syubetsumei=' + ty.name);
-      lines.push('Ryakusyou=' + (ty.abbr || ''));
+      lines.push('Syubetsumei=' + oudTextValue(ty.name, 'train type name'));
+      lines.push('Ryakusyou=' + oudTextValue(ty.abbr, 'train type abbreviation'));
       lines.push('JikokuhyouMojiColor=' + colorToOud(ty.color));
       lines.push('JikokuhyouFontIndex=0');
       lines.push('DiagramSenColor=' + colorToOud(ty.color));
@@ -411,7 +417,7 @@ var RailsCore = (function () {
     });
     data.diagrams.forEach(function (dia) {
       lines.push('Dia.');
-      lines.push('DiaName=' + dia.name);
+      lines.push('DiaName=' + oudTextValue(dia.name, 'diagram name'));
       [['Kudari', 'down', 'Kudari'], ['Nobori', 'up', 'Nobori']].forEach(function (grp) {
         lines.push(grp[0] + '.');
         dia.trains.forEach(function (train) {
@@ -419,10 +425,10 @@ var RailsCore = (function () {
           lines.push('Ressya.');
           lines.push('Houkou=' + grp[2]);
           lines.push('Syubetsu=' + train.typeIndex);
-          lines.push('Ressyabangou=' + (train.number || ''));
-          if (train.name) lines.push('Ressyamei=' + train.name);
+          lines.push('Ressyabangou=' + oudTextValue(train.number, 'train number'));
+          if (train.name) lines.push('Ressyamei=' + oudTextValue(train.name, 'train name'));
           lines.push('EkiJikoku=' + ekiJikokuOf(train, data.stations.length));
-          if (train.note) lines.push('Bikou=' + train.note);
+          if (train.note) lines.push('Bikou=' + oudTextValue(train.note, 'train note'));
           lines.push('.');
         });
         lines.push('.');
@@ -1496,7 +1502,7 @@ var RailsCore = (function () {
       selectTrain: '列車', selectStation: '駅', dest: '行先',
       noIssues: '問題はありません。', issuesFound: '件の問題',
       confirmNew: '現在のデータを破棄して新規データにしますか？', confirmSample: '現在のデータを破棄してサンプルに戻しますか？',
-      confirmDelete: '削除しますか？', loadFailed: '読み込みに失敗しました: ',
+      confirmDelete: '削除しますか？', loadFailed: '読み込みに失敗しました: ', exportFailed: '書き出しに失敗しました: ',
       storageSaveFailed: '保存できませんでした。編集内容はまだ保存されていません。',
       storageLoadFailed: '保存データを読み込めなかったため、サンプルデータを表示しています。',
       hour: '時',
@@ -1541,7 +1547,7 @@ var RailsCore = (function () {
       selectTrain: 'Train', selectStation: 'Station', dest: 'Destination',
       noIssues: 'No issues found.', issuesFound: ' issue(s)',
       confirmNew: 'Discard current data and start new?', confirmSample: 'Discard current data and restore the sample?',
-      confirmDelete: 'Delete?', loadFailed: 'Failed to load: ',
+      confirmDelete: 'Delete?', loadFailed: 'Failed to load: ', exportFailed: 'Failed to export: ',
       storageSaveFailed: 'Could not save. Your edits have not been saved yet.',
       storageLoadFailed: 'Saved data could not be loaded, so sample data is shown.',
       hour: ':00',
@@ -2028,7 +2034,8 @@ var RailsCore = (function () {
     download((data.lineName || 'timetable') + '.json', C.exportJSON(data), 'application/json');
   });
   document.getElementById('btnExportOud').addEventListener('click', function () {
-    download((data.lineName || 'timetable') + '.oud', C.toOudia(data));
+    try { download((data.lineName || 'timetable') + '.oud', C.toOudia(data)); }
+    catch (err) { alert(t('exportFailed') + err.message); }
   });
   document.getElementById('btnLoadJson').addEventListener('click', function () {
     document.getElementById('fileJson').click();
