@@ -685,6 +685,7 @@ var RailsCore = (function () {
       if (method === 0) content = raw.slice();
       else if (method === 8) content = inflateRaw(raw);
       else throw new Error('unsupported ZIP compression method ' + method + ': ' + name);
+      if (content.length !== usize) throw new Error('corrupt ZIP entry size: ' + name);
       if (content.length > GTFS_LIMITS.fileBytes) throw new Error('file too large in ZIP: ' + name);
       files[base] = content;
     }

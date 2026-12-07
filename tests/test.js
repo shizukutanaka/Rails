@@ -319,6 +319,7 @@ function buildZip(entries) {
   for (const e of entries) {
     const nameBuf = Buffer.from(e.name, 'utf8');
     const raw = Buffer.from(e.text, 'utf8');
+    const usize = e.fakeUsize == null ? raw.length : e.fakeUsize;
     const data = e.method === 8 ? zlib.deflateRawSync(raw) : raw;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -326,7 +327,7 @@ function buildZip(entries) {
     local.writeUInt16LE(0x0800, 6);
     local.writeUInt16LE(e.method, 8);
     local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt32LE(usize, 22);
     local.writeUInt16LE(nameBuf.length, 26);
     chunks.push(local, nameBuf, data);
     const cen = Buffer.alloc(46);
@@ -336,7 +337,7 @@ function buildZip(entries) {
     cen.writeUInt16LE(0x0800, 8);
     cen.writeUInt16LE(e.method, 10);
     cen.writeUInt32LE(data.length, 20);
-    cen.writeUInt32LE(raw.length, 24);
+    cen.writeUInt32LE(usize, 24);
     cen.writeUInt16LE(nameBuf.length, 28);
     cen.writeUInt32LE(offset, 42);
     central.push(cen, nameBuf);
@@ -386,6 +387,14 @@ function fakeHugeZip() {
 threw = false;
 try { C.fromGtfsZip(new Uint8Array(fakeHugeZip())); } catch (e) { threw = true; }
 ok(threw, 'GTFS ZIP: 展開後サイズが上限を超える申告は例外 (ZIP 爆弾対策)');
+const zipSizeMismatch = buildZip(Object.keys(feedA).map(k => ({
+  name: k, text: feedA[k], method: 8,
+  fakeUsize: k === 'agency.txt' ? Buffer.from(feedA[k], 'utf8').length - 1 : undefined
+})));
+let sizeMismatchError = '';
+try { C.fromGtfsZip(new Uint8Array(zipSizeMismatch)); } catch (e) { sizeMismatchError = e.message; }
+eq(sizeMismatchError, 'corrupt ZIP entry size: agency.txt',
+  'GTFS ZIP: 申告サイズと実際の展開サイズが違うエントリは例外');
 let bigStops = 'stop_id,stop_name\n';
 ['北浜', '中央', '南町', '港南'].forEach((nm, i) => { bigStops += 'S' + (i + 1) + ',' + nm + '\n'; });
 for (let i = 1; i <= 5000; i++) bigStops += 'X' + i + ',ダミー駅' + i + '\n';
