@@ -136,6 +136,18 @@ ok(iss.some(i => i.code === 'skip-with-time'), '経由なし・時刻ありを�
 iss = C.validate(miniData([S(1, null, 600), S(2, null, 610), S(1, 620, null)]));
 deepEq(iss, [], '正常な通過列車は問題なし');
 
+iss = C.validate(miniData([S(1, 600, null), S(1, 610, 612), S(1, 620, null)]));
+ok(iss.some(i => i.code === 'first-arr-only' && i.level === 'warning'), '運行開始駅が着のみで後続へ進む列車を検出');
+iss = C.validate(miniData([S(1, null, 600), S(1, 610, 612), S(1, null, 620)]));
+ok(iss.some(i => i.code === 'last-dep-only' && i.level === 'warning'), '運行終了駅が発のみで前続から来る列車を検出');
+const upPartial = miniData([S(1, 620, null), S(1, 610, 612), S(1, 600, null)]);
+upPartial.diagrams[0].trains[0].direction = 'up';
+iss = C.validate(upPartial);
+ok(iss.some(i => i.code === 'first-arr-only' && i.station === 'C'), '上りでも運行開始駅が着のみなら検出');
+upPartial.diagrams[0].trains[0].stops = [S(1, null, 620), S(1, 610, 612), S(1, null, 600)];
+iss = C.validate(upPartial);
+ok(iss.some(i => i.code === 'last-dep-only' && i.station === 'A'), '上りでも運行終了駅が発のみなら検出');
+
 // ---- JSON 往復 ----
 deepEq(C.importJSON(C.exportJSON(sample)), sample, 'JSON 往復で一致');
 
