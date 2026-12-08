@@ -275,9 +275,17 @@ var RailsCore = (function () {
           if (st.s === STOP.NONE && (st.arr != null || st.dep != null)) push('warning', 'unset-with-time', idx);
           if (st.s === STOP.SKIP && (st.arr != null || st.dep != null)) push('warning', 'skip-with-time', idx);
           if (st.arr != null && st.dep != null && st.arr > st.dep) push('error', 'arr-after-dep', idx);
-          if (st.s === STOP.STOP && idx !== firstTimed && idx !== lastTimed) {
-            if (st.arr != null && st.dep == null) push('warning', 'arr-only', idx);
-            if (st.arr == null && st.dep != null) push('warning', 'dep-only', idx);
+          if (st.s === STOP.STOP) {
+            var arrOnly = st.arr != null && st.dep == null;
+            var depOnly = st.arr == null && st.dep != null;
+            if (idx !== firstTimed && idx !== lastTimed) {
+              if (arrOnly) push('warning', 'arr-only', idx);
+              if (depOnly) push('warning', 'dep-only', idx);
+            } else if (idx === firstTimed && idx !== lastTimed && arrOnly) {
+              push('warning', 'first-arr-only', idx);
+            } else if (idx === lastTimed && idx !== firstTimed && depOnly) {
+              push('warning', 'last-dep-only', idx);
+            }
           }
           [st.arr, st.dep].forEach(function (t) {
             if (t == null) return;
@@ -1662,7 +1670,9 @@ var RailsCore = (function () {
       'unset-with-time': '時刻が入っていますが状態が未設定です',
       'skip-with-time': '経由なしなのに時刻が入っています',
       'arr-only': '途中駅で着時刻のみです (発時刻がありません)',
-      'dep-only': '途中駅で発時刻のみです (着時刻がありません)'
+      'dep-only': '途中駅で発時刻のみです (着時刻がありません)',
+      'first-arr-only': '運行開始駅で着時刻のみです (後続駅へ進む発時刻がありません)',
+      'last-dep-only': '運行終了駅で発時刻のみです (前続駅から来る着時刻がありません)'
     },
     en: {
       'arr-after-dep': 'Arrival is after departure',
@@ -1671,7 +1681,9 @@ var RailsCore = (function () {
       'unset-with-time': 'Time entered but state is unset',
       'skip-with-time': 'Time entered at a not-routed station',
       'arr-only': 'Arrival only at an intermediate station (no departure)',
-      'dep-only': 'Departure only at an intermediate station (no arrival)'
+      'dep-only': 'Departure only at an intermediate station (no arrival)',
+      'first-arr-only': 'Arrival only at the first timed station (no departure for the onward trip)',
+      'last-dep-only': 'Departure only at the last timed station (no arrival from the preceding trip)'
     }
   };
 
