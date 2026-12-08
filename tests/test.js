@@ -148,6 +148,23 @@ upPartial.diagrams[0].trains[0].stops = [S(1, null, 620), S(1, 610, 612), S(1, n
 iss = C.validate(upPartial);
 ok(iss.some(i => i.code === 'last-dep-only' && i.station === 'A'), '上りでも運行終了駅が発のみなら検出');
 
+// 同じ列車番号と同じ駅名が重複していても、検証結果が位置情報で区別できること
+const dupIds = {
+  lineName: '重複線',
+  stations: [{ name: 'A' }, { name: 'A' }, { name: 'C' }],
+  types: [{ name: '普通', abbr: '普', color: '#000000' }],
+  diagrams: [{ name: '平日', trains: [
+    Object.assign(C.newTrain(3), { number: '101', stops: [S(1, null, 600), S(1, 612, 610), S(1, 620, null)] }),
+    Object.assign(C.newTrain(3), { number: '101', stops: [S(1, null, 630), S(1, 642, 640), S(1, 650, null)] })
+  ] }]
+};
+const dupIssues = C.validate(dupIds).filter(i => i.code === 'arr-after-dep');
+eq(dupIssues.length, 2, '重複識別子データでは2件の着>発を検出');
+deepEq(dupIssues.map(i => [i.diagramIndex, i.trainIndex, i.stationIndex]), [[0, 0, 1], [0, 1, 1]],
+  '重複識別子でも検証結果が列車・駅の位置を保持');
+eq(dupIssues[0].train, dupIssues[1].train, '重複列車の表示ラベル自体は同じまま (位置情報で区別する)');
+eq(dupIssues[0].station, dupIssues[1].station, '重複駅の表示ラベル自体は同じまま (位置情報で区別する)');
+
 // ---- JSON 往復 ----
 deepEq(C.importJSON(C.exportJSON(sample)), sample, 'JSON 往復で一致');
 
