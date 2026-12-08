@@ -327,6 +327,10 @@ var RailsCore = (function () {
     return segments.filter(function (s) { return s.length >= 2; });
   }
 
+  function diagramTimeRange() {
+    return { start: 180, end: 1679 };
+  }
+
   // ---- OuDia (.oud) ----
 
   function colorToOud(hex) {
@@ -1527,6 +1531,7 @@ var RailsCore = (function () {
     travelOrder: travelOrder, destination: destination, repeatTrain: repeatTrain,
     insertStation: insertStation, removeStation: removeStation, moveStation: moveStation,
     validate: validate, stationDepartures: stationDepartures, trainSegments: trainSegments,
+    diagramTimeRange: diagramTimeRange,
     colorToOud: colorToOud, colorFromOud: colorFromOud,
     toOudia: toOudia, fromOudia: fromOudia, decodeOudiaBytes: decodeOudiaBytes,
     fromGtfs: fromGtfs, fromGtfsZip: fromGtfsZip,
@@ -2039,7 +2044,8 @@ var RailsCore = (function () {
   // ---------- ダイヤグラム ----------
   function renderDiagramView() {
     var d = dia();
-    var start = 180, end = 27 * 60; // 3:00 - 27:00
+    var range = C.diagramTimeRange();
+    var start = range.start, end = range.end; // 3:00 - 27:59
     var left = 64, top = 28, pxPerMin = 1.1, rowH = 52;
     var W = left + (end - start) * pxPerMin + 16;
     var H = top + (data.stations.length - 1) * rowH + 34;
