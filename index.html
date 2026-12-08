@@ -247,17 +247,20 @@ var RailsCore = (function () {
   }
 
   // 検証: 問題の配列を返す。各要素 {level:'error'|'warning', code, diagram, train, station}
+  // diagramIndex/trainIndex/stationIndex は、同名の表示ラベルだけでは区別できない対象を UI が位置で示すためのもの。
   function validate(data) {
     var issues = [];
-    data.diagrams.forEach(function (dia) {
-      dia.trains.forEach(function (train) {
+    data.diagrams.forEach(function (dia, diagramIndex) {
+      dia.trains.forEach(function (train, trainIndex) {
         var n = data.stations.length;
         var order = travelOrder(train, n);
         var label = train.number || train.name || '(列車)';
         function push(level, code, stationIdx) {
           issues.push({
             level: level, code: code, diagram: dia.name, train: label,
-            station: stationIdx != null ? data.stations[stationIdx].name : ''
+            station: stationIdx != null ? data.stations[stationIdx].name : '',
+            diagramIndex: diagramIndex, trainIndex: trainIndex,
+            stationIndex: stationIdx != null ? stationIdx : null
           });
         }
         // 時刻が入っている駅 (運行順) — 始発側/終着側の判定に使う
@@ -1709,6 +1712,12 @@ var RailsCore = (function () {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function countStrings(values) {
+    var counts = Object.create(null);
+    values.forEach(function (v) { counts[v] = (counts[v] || 0) + 1; });
+    return counts;
+  }
+
   function updateStorageWarning() {
     var el = document.getElementById('storageWarn');
     if (!storageWarningKey) {
@@ -1995,10 +2004,15 @@ var RailsCore = (function () {
     if (selTrain >= d.trains.length) selTrain = 0;
     var h = '<div class="toolbar"><label class="lbl">' + t('diagram') + '</label>' + diaSelectHtml('diaSel2') +
       '<label class="lbl">' + t('selectTrain') + '</label><select id="trainSel">';
-    d.trains.forEach(function (train, i) {
+    var trainLabels = d.trains.map(function (train) {
       var ty = data.types[train.typeIndex] || {};
-      h += '<option value="' + i + '"' + (i === selTrain ? ' selected' : '') + '>' +
-        esc((train.number || '') + ' ' + (ty.name || '') + ' (' + t(train.direction) + ') ' + (train.name || '')) + '</option>';
+      return (train.number || '') + ' ' + (ty.name || '') + ' (' + t(train.direction) + ') ' + (train.name || '');
+    });
+    var trainLabelCounts = countStrings(trainLabels);
+    d.trains.forEach(function (train, i) {
+      var label = trainLabels[i];
+      if (trainLabelCounts[label] > 1) label = (i + 1) + ' ' + label;
+      h += '<option value="' + i + '"' + (i === selTrain ? ' selected' : '') + '>' + esc(label) + '</option>';
     });
     h += '</select></div>';
     var train = d.trains[selTrain];
@@ -2033,8 +2047,12 @@ var RailsCore = (function () {
   function renderStationView() {
     var h = '<div class="toolbar"><label class="lbl">' + t('diagram') + '</label>' + diaSelectHtml('diaSel3') +
       '<label class="lbl">' + t('selectStation') + '</label><select id="stSel">';
+    var stationNames = data.stations.map(function (st) { return st.name; });
+    var stationNameCounts = countStrings(stationNames);
     data.stations.forEach(function (st, i) {
-      h += '<option value="' + i + '"' + (i === selStation ? ' selected' : '') + '>' + esc(st.name) + '</option>';
+      var label = st.name;
+      if (stationNameCounts[label] > 1) label = (i + 1) + ' ' + label;
+      h += '<option value="' + i + '"' + (i === selStation ? ' selected' : '') + '>' + esc(label) + '</option>';
     });
     h += '</select><label class="lbl">' + t('direction') + '</label><select id="dirSel">' +
       '<option value="down"' + (selDirection === 'down' ? ' selected' : '') + '>' + t('down') + '</option>' +
@@ -2109,14 +2127,41 @@ var RailsCore = (function () {
   function renderCheckView() {
     var issues = C.validate(data);
     var msgs = ISSUE_TEXT[lang] || ISSUE_TEXT.ja;
+    var duplicateTrain = Object.create(null);
+    data.diagrams.forEach(function (diaObj, di) {
+      var labels = diaObj.trains.map(function (tr) { return tr.number || tr.name || '(列車)'; });
+      var counts = countStrings(labels);
+      labels.forEach(function (label, ti) {
+        if (counts[label] > 1) duplicateTrain[di + ':' + ti] = true;
+      });
+    });
+    var stationCounts = countStrings(data.stations.map(function (st) { return st.name; }));
+    var duplicateStation = Object.create(null);
+    data.stations.forEach(function (st, si) {
+      if (stationCounts[st.name] > 1) duplicateStation[si] = true;
+    });
+    function trainText(iss) {
+      var text = esc(iss.train);
+      if (duplicateTrain[iss.diagramIndex + ':' + iss.trainIndex]) {
+        text += ' <span class="mini">[' + esc(t('selectTrain') + ' ' + (iss.trainIndex + 1)) + ']</span>';
+      }
+      return text;
+    }
+    function stationText(iss) {
+      var text = esc(iss.station);
+      if (duplicateStation[iss.stationIndex]) {
+        text += ' <span class="mini">[' + esc(t('selectStation') + ' ' + (iss.stationIndex + 1)) + ']</span>';
+      }
+      return text;
+    }
     var h = '<h3 style="margin-top:0">' + t('viewCheck') + '</h3>';
     if (!issues.length) h += '<p class="ok">' + t('noIssues') + '</p>';
     else {
       h += '<p>' + issues.length + t('issuesFound') + '</p><ul class="issues">';
       issues.forEach(function (iss) {
         h += '<li class="' + (iss.level === 'error' ? 'error' : '') + '">' +
-          esc(iss.diagram) + ' / ' + esc(iss.train) +
-          (iss.station ? ' / ' + esc(iss.station) : '') + ': ' + esc(msgs[iss.code] || iss.code) + '</li>';
+          esc(iss.diagram) + ' / ' + trainText(iss) +
+          (iss.station ? ' / ' + stationText(iss) : '') + ': ' + esc(msgs[iss.code] || iss.code) + '</li>';
       });
       h += '</ul>';
     }
