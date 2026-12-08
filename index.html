@@ -294,11 +294,24 @@ var RailsCore = (function () {
   function stationDepartures(data, diagramIndex, stationIndex, direction) {
     var dia = data.diagrams[diagramIndex];
     if (!dia) return [];
+    function hasOnwardService(train, atStation) {
+      var order = travelOrder(train, data.stations.length);
+      var pos = order.indexOf(atStation);
+      if (pos < 0) return false;
+      for (var i = pos + 1; i < order.length; i++) {
+        var later = train.stops[order[i]];
+        if (later && (later.s === STOP.STOP || later.s === STOP.PASS)) return true;
+      }
+      return false;
+    }
     var out = [];
     dia.trains.forEach(function (train) {
       if (train.direction !== direction) return;
       var st = train.stops[stationIndex];
       if (!st || st.s !== STOP.STOP || st.dep == null) return;
+      // 終着駅では発車できない。着発両方の時刻が残った入力でも、
+      // 「終着駅行き」の発車として駅時刻表へ載せない。
+      if (!hasOnwardService(train, stationIndex)) return;
       out.push({
         time: st.dep, train: train,
         type: data.types[train.typeIndex] || null,

@@ -66,6 +66,14 @@ deepEq(deps.map(d => d.time), [360, 370, 380, 390, 1438], '青葉・下りの発
 ok(deps.every(d => d.dest === '浜辺'), '青葉・下りの行先は全て浜辺');
 const depsUp = C.stationDepartures(sample, 0, 5, 'up');
 deepEq(depsUp.map(d => d.time), [365, 375, 400], '浜辺・上りの発車時刻一覧');
+const ghostDown = C.sampleData();
+ghostDown.diagrams[0].trains[0].stops[5].dep = 388; // 終着・浜辺に発時刻だけ残った形
+deepEq(C.stationDepartures(ghostDown, 0, 5, 'down').map(d => d.train.number), [], '終着駅に発時刻が残っていても下り駅時刻表に載せない');
+ok(C.stationDepartures(ghostDown, 0, 0, 'down').some(d => d.train.number === '101'), '終着駅の余分な発時刻で始発駅の発車が消えない');
+const ghostUp = C.sampleData();
+ghostUp.diagrams[0].trains[5].stops[0].dep = 394; // 上りの終着・青葉に発時刻だけ残った形
+deepEq(C.stationDepartures(ghostUp, 0, 0, 'up').map(d => d.train.number), [], '終着駅に発時刻が残っていても上り駅時刻表に載せない');
+ok(C.stationDepartures(ghostUp, 0, 5, 'up').some(d => d.train.number === '102'), '終着駅の余分な発時刻で上り始発駅の発車が消えない');
 
 // ---- ダイヤグラム線分 ----
 const segs = C.trainSegments(sample.diagrams[0].trains[2], 6); // 下り特急
