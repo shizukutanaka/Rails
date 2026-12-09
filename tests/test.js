@@ -442,6 +442,146 @@ deepEq(gTE1.stops[2], { s: 1, arr: null, dep: 480 }, 'GTFS E: 始発は発のみ
 deepEq(gTE1.stops[0], { s: 1, arr: 490, dep: null }, 'GTFS E: 終着は着のみ (発は落とす)');
 deepEq(C.stationDepartures(resE.data, 0, 0, 'up'), [], 'GTFS E: 終着駅 (港南) の上り発車は無い');
 
+// ---- GTFS 上限の早期判定 ----
+// 結果側の上限 (checkCounts) で必ず落ちるフィードは、変換前に同じ文面で落ちる。
+// 逆に、変換で消える分 (駅並びに置けない便) を差し引けば上限内になるフィードは受理される。
+function gtfsThrows(files, needle, label) {
+  let msg = null;
+  try { C.fromGtfs(files); } catch (e) { msg = e.message; }
+  ok(msg !== null && msg.indexOf(needle) >= 0, label + ' (got: ' + msg + ')');
+}
+const limCalHead = 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n';
+function limCalendar(bitsList) {
+  let s = limCalHead;
+  bitsList.forEach((bits, i) => {
+    s += 'V' + i + ',' + bits.split('').join(',') + ',20260101,20261231\n';
+  });
+  return s;
+}
+const limRoutes = 'route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A1,幹線,幹線線,2\n';
+const limAgency = 'agency_id,agency_name\nA1,テスト交通\n';
+const limStops2 = 'stop_id,stop_name\nS1,北浜\nS2,港南\n';
+const limTripHead = 'route_id,service_id,trip_id,direction_id\n';
+const limStHead = 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n';
+
+// 駅数上限: 基準便が 1001 駅に停まれば stations 上限で拒否、1000 駅なら受理
+let stopsF = 'stop_id,stop_name\n', stsF = limStHead;
+for (let i = 0; i < 1001; i++) {
+  stopsF += 'S' + i + ',駅' + i + '\n';
+  stsF += 'T1,08:00:00,08:00:00,S' + i + ',' + (i + 1) + '\n';
+}
+gtfsThrows({
+  'agency.txt': limAgency, 'stops.txt': stopsF, 'routes.txt': limRoutes,
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': limTripHead + 'R1,WD,T1,0\n', 'stop_times.txt': stsF
+}, 'timetable exceeds import limits: stations 1001 > 1000', 'GTFS 上限: 駅数 1001 は stations 上限で拒否');
+let stopsF2 = 'stop_id,stop_name\n', stsF2 = limStHead;
+for (let i = 0; i < 1000; i++) {
+  stopsF2 += 'S' + i + ',駅' + i + '\n';
+  stsF2 += 'T1,08:00:00,08:00:00,S' + i + ',' + (i + 1) + '\n';
+}
+const resF2 = C.fromGtfs({
+  'agency.txt': limAgency, 'stops.txt': stopsF2, 'routes.txt': limRoutes,
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': limTripHead + 'R1,WD,T1,0\n', 'stop_times.txt': stsF2
+});
+eq(resF2.data.stations.length, 1000, 'GTFS 上限: 駅数 1000 は受理される');
+
+// 列車数上限: 1 ダイヤ 5001 便は trains 上限で拒否、5000 便なら受理
+let tripsG = limTripHead, stsG = limStHead;
+for (let i = 0; i < 5001; i++) {
+  tripsG += 'R1,WD,T' + i + ',0\n';
+  stsG += 'T' + i + ',,08:00:00,S1,1\nT' + i + ',08:30:00,,S2,2\n';
+}
+gtfsThrows({
+  'agency.txt': limAgency, 'stops.txt': limStops2, 'routes.txt': limRoutes,
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': tripsG, 'stop_times.txt': stsG
+}, 'diagram 0 trains 5001 > 5000', 'GTFS 上限: 1ダイヤ 5001 便は trains 上限で拒否');
+let tripsG2 = limTripHead, stsG2 = limStHead;
+for (let i = 0; i < 5000; i++) {
+  tripsG2 += 'R1,WD,T' + i + ',0\n';
+  stsG2 += 'T' + i + ',,08:00:00,S1,1\nT' + i + ',08:30:00,,S2,2\n';
+}
+const resG2 = C.fromGtfs({
+  'agency.txt': limAgency, 'stops.txt': limStops2, 'routes.txt': limRoutes,
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': tripsG2, 'stop_times.txt': stsG2
+});
+eq(resG2.report.trainCount, 5000, 'GTFS 上限: 1ダイヤ 5000 便は受理される');
+
+// ダイヤ数上限: 101 パターンは diagrams 上限で拒否
+const bits101 = [];
+for (let s = 1; s <= 101; s++) bits101.push(s.toString(2).padStart(7, '0'));
+let tripsH = limTripHead, stsH = limStHead;
+for (let s = 0; s < 101; s++) {
+  tripsH += 'R1,V' + s + ',T' + s + ',0\n';
+  stsH += 'T' + s + ',,08:00:00,S1,1\nT' + s + ',08:30:00,,S2,2\n';
+}
+gtfsThrows({
+  'agency.txt': limAgency, 'stops.txt': limStops2, 'routes.txt': limRoutes,
+  'calendar.txt': limCalendar(bits101),
+  'trips.txt': tripsH, 'stop_times.txt': stsH
+}, 'timetable exceeds import limits: diagrams 101 > 100', 'GTFS 上限: 101 ダイヤは diagrams 上限で拒否');
+
+// 上限超のパターンでも、全便が駅並びに置けなければ変換で消えるので受理される
+const bits100 = [];
+for (let s = 1; s <= 100; s++) bits100.push(s.toString(2).padStart(7, '0'));
+bits100.push((101).toString(2).padStart(7, '0')); // V100 = 全便が置けないパターン
+let tripsI = limTripHead, stsI = limStHead;
+for (let s = 0; s < 100; s++) {
+  tripsI += 'R1,V' + s + ',T' + s + ',0\n';
+  stsI += 'T' + s + ',,08:00:00,S1,1\nT' + s + ',08:30:00,,S2,2\n';
+}
+for (let t = 0; t < 3; t++) {
+  tripsI += 'R1,V100,U' + t + ',0\n';
+  stsI += 'U' + t + ',,09:00:00,X1,1\nU' + t + ',09:30:00,,X2,2\n';
+}
+const resI = C.fromGtfs({
+  'agency.txt': limAgency,
+  'stops.txt': 'stop_id,stop_name\nS1,北浜\nS2,港南\nX1,離島\nX2,離島南\n',
+  'routes.txt': limRoutes, 'calendar.txt': limCalendar(bits100),
+  'trips.txt': tripsI, 'stop_times.txt': stsI
+});
+eq(resI.report.diagramCount, 100, 'GTFS 上限: 置けない便だけのパターンはダイヤ数に数えない');
+eq(resI.report.trainCount, 100, 'GTFS 上限: 置けない便は列車数に数えない');
+const itemsI = {};
+resI.report.items.forEach(i => { itemsI[i.code] = i; });
+eq(itemsI['trips-no-times'].count, 3, 'GTFS 上限: 置けない便は trips-no-times に報告される');
+
+// 他路線の stop_times は振り分けず、未知の便の行だけが stops-unplaced に数えられる
+let tripsJ = limTripHead, stsJ = limStHead;
+for (let t = 0; t < 50; t++) {
+  tripsJ += 'R1,WD,T' + t + ',0\n';
+  stsJ += 'T' + t + ',,08:00:00,S1,1\nT' + t + ',08:30:00,,S2,2\n';
+}
+for (let t = 0; t < 40; t++) {
+  tripsJ += 'R2,WD,X' + t + ',0\n';
+  for (let k = 0; k < 100; k++) stsJ += 'X' + t + ',09:00:00,09:00:00,S1,' + (k + 1) + '\n';
+}
+stsJ += 'ZZZ,09:00:00,09:00:00,S9,1\nZZZ,09:01:00,09:01:00,S9,2\nZZZ,09:02:00,09:02:00,S9,3\n';
+const feedJ = {
+  'agency.txt': limAgency,
+  'stops.txt': 'stop_id,stop_name\nS1,北浜\nS2,港南\nS9,未知駅\n',
+  'routes.txt': 'route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A1,幹線,幹線線,2\nR2,A1,支線,支線線,2\n',
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': tripsJ, 'stop_times.txt': stsJ
+};
+const resJ = C.fromGtfs(feedJ);
+eq(resJ.report.trainCount, 50, 'GTFS 振り分け: 取り込むのは最多便の路線だけ');
+const itemsJ = {};
+resJ.report.items.forEach(i => { itemsJ[i.code] = i; });
+eq(itemsJ['routes-skipped'].count, 1, 'GTFS 振り分け: 他路線は routes-skipped に報告');
+eq(itemsJ['stops-unplaced'].count, 3, 'GTFS 振り分け: 未知の便の行は stops-unplaced に数える');
+deepEq(itemsJ['stops-unplaced'].names, ['未知駅'], 'GTFS 振り分け: 未知の便の駅名が報告される');
+const resJ2 = C.fromGtfs({
+  'agency.txt': limAgency, 'stops.txt': limStops2, 'routes.txt': limRoutes,
+  'calendar.txt': limCalHead + 'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': (() => { let s = limTripHead; for (let t = 0; t < 50; t++) s += 'R1,WD,T' + t + ',0\n'; return s; })(),
+  'stop_times.txt': (() => { let s = limStHead; for (let t = 0; t < 50; t++) s += 'T' + t + ',,08:00:00,S1,1\nT' + t + ',08:30:00,,S2,2\n'; return s; })()
+});
+deepEq(resJ.data, resJ2.data, 'GTFS 振り分け: 他路線と未知の便があっても取り込み結果は変わらない');
+
 // ---- GTFS ZIP ----
 const zlib = require('zlib');
 function buildZip(entries) {

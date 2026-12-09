@@ -594,6 +594,10 @@ var RailsCore = (function () {
   // Rails は「1路線・駅の並び」を持つモデルなので、取り込むのは便が最も多い1路線だけ。
   // 取り込めない要素は黙って捨てず、report.items に件数と理由 (code) を残して返す。
   // 書き出しも同じ作法で、GTFS に表現できない要素は report.items に残す (下記 toGtfs)。
+  // 入力の大きさは GTFS_LIMITS のバイト上限で bound する (行数には個別の上限を置かず、
+  // バイト上限から間接的に bound される。正当な大規模フィードを行数で拒否しないため)。
+  // 結果側の上限は checkCounts が担い、fromGtfs では変換前に超過が確定する分を
+  // 同じ文面で早期に落とす (重い変換を最後まで払ってから拒否しない)。
 
   var GTFS_LIMITS = { entries: 2000, fileBytes: 32 * 1024 * 1024, totalBytes: 64 * 1024 * 1024 };
   var GTFS_WANTED = {
@@ -872,6 +876,14 @@ var RailsCore = (function () {
       counters.stopsUnplaced++;
       if (name && unplacedStopNames.indexOf(name) < 0) unplacedStopNames.push(name);
     }
+    // checkCounts と同じ文面の上限問題を、変換前に分かる分だけ先に投げるための道具
+    function overLimitProblem(label, count, max) {
+      return count > max ? label + ' ' + count + ' > ' + max + ' (over limit by ' + (count - max) + ')' : null;
+    }
+    function throwLimitProblems(problems) {
+      problems = problems.filter(function (p) { return p; });
+      if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
+    }
 
     var stopNameById = {};
     stopsRows.forEach(function (r) {
@@ -880,16 +892,6 @@ var RailsCore = (function () {
 
     var tripIdSet = {};
     tripsRows.forEach(function (t) { if (t.trip_id) tripIdSet[t.trip_id] = true; });
-    var stopTimesByTrip = {};
-    stopTimesRows.forEach(function (r) {
-      if (!tripIdSet[r.trip_id]) { noteUnplaced(stopNameById[r.stop_id]); return; }
-      (stopTimesByTrip[r.trip_id] = stopTimesByTrip[r.trip_id] || []).push(r);
-    });
-    Object.keys(stopTimesByTrip).forEach(function (id) {
-      stopTimesByTrip[id].sort(function (a, b) {
-        return (parseInt(a.stop_sequence, 10) || 0) - (parseInt(b.stop_sequence, 10) || 0);
-      });
-    });
 
     var freqTripIds = {};
     freqRows.forEach(function (r) { if (r.trip_id) freqTripIds[r.trip_id] = true; });
@@ -911,6 +913,23 @@ var RailsCore = (function () {
       skippedRouteNames.push(rr ? (rr.route_long_name || rr.route_short_name || id) : id);
     });
     var route = routeById[routeId] || {};
+    var chosenTripIds = {};
+    tripsByRoute[routeId].forEach(function (t) { chosenTripIds[t.trip_id] = true; });
+
+    // stop_times の振り分けは取り込む路線の便だけに行う。他路線の便は振り分けても
+    // 使われないため、全便分を保持・ソートするとフィード全体の行数に比例した
+    // 時間とメモリを食う。便が存在しない行の報告 (stops-unplaced) は従来どおり数える。
+    var stopTimesByTrip = {};
+    stopTimesRows.forEach(function (r) {
+      if (!tripIdSet[r.trip_id]) { noteUnplaced(stopNameById[r.stop_id]); return; }
+      if (!chosenTripIds[r.trip_id]) return;
+      (stopTimesByTrip[r.trip_id] = stopTimesByTrip[r.trip_id] || []).push(r);
+    });
+    Object.keys(stopTimesByTrip).forEach(function (id) {
+      stopTimesByTrip[id].sort(function (a, b) {
+        return (parseInt(a.stop_sequence, 10) || 0) - (parseInt(b.stop_sequence, 10) || 0);
+      });
+    });
     var agencyName = '';
     agencyRows.forEach(function (a) {
       if (!agencyName && (!route.agency_id || a.agency_id === route.agency_id)) agencyName = a.agency_name || '';
@@ -966,6 +985,8 @@ var RailsCore = (function () {
       });
     });
     if (!stationNames.length) throw new Error('GTFS feed: no stops could be placed on the line');
+    // 駅数はこの時点で確定するので、上限超過なら変換を始める前に落とす
+    throwLimitProblems([overLimitProblem('stations', stationNames.length, MAX_STATIONS)]);
 
     function directionOf(t) {
       // 方向は停車順 (駅の並びに対する向き) から判定し、direction_id は補助に留める。
@@ -1071,6 +1092,23 @@ var RailsCore = (function () {
       }
       return train;
     }
+
+    // 変換後に残る列車は「駅並びに置ける停車を持つ便」ちょうどそのものであり、
+    // ダイヤ数・ダイヤごとの列車数もこの時点で確定する。上限超過が確定する場合は
+    // 重い変換 (convertTrip) を始める前に落とす (最終の checkCounts は従来どおり残す)。
+    var viableByKey = {}, viableKeys = [];
+    candidates.forEach(function (t) {
+      var key = patternKey(t.service_id);
+      if (!viableByKey[key]) { viableByKey[key] = 0; viableKeys.push(key); }
+      var placed = seqStopIds(t).some(function (id) { return stopIndexById[id] != null; });
+      if (placed) viableByKey[key]++;
+    });
+    var liveKeys = viableKeys.filter(function (k) { return viableByKey[k] > 0; });
+    var earlyProblems = [overLimitProblem('diagrams', liveKeys.length, MAX_DIAGRAMS)];
+    liveKeys.forEach(function (k, i) {
+      earlyProblems.push(overLimitProblem('diagram ' + i + ' trains', viableByKey[k], MAX_TRAINS_PER_DIAGRAM));
+    });
+    throwLimitProblems(earlyProblems);
 
     var diagramGroups = {}, diagramOrder = [], servicesPerKey = {};
     candidates.forEach(function (t) {
