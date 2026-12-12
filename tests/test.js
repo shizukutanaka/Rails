@@ -1135,6 +1135,18 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     'fromOudia: diagrams が 101 件なら理由つきで拒否'
   );
 
+  // 超過と不正時刻が混在する入力: 早期チェックが無いと列車変換中の
+  // 'OuDia time error' が先に出るので、このテストは早期性そのものを固定する
+  {
+    let err = null;
+    const overText = oudiaCountText(2, 1, 101, 1)
+      .replace('EkiJikoku=1;600,1;610/', 'EkiJikoku=1;600,2;2800/');
+    try { C.fromOudia(overText); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message.indexOf('timetable exceeds import limits') === 0,
+      'fromOudia: 上限超過と不正時刻の混在は上限エラーが先に出る' +
+      (err ? ' (got: ' + err.message + ')' : ' (受理されてしまった)'));
+  }
+
   function gtfsCountFeed(trainCount) {
     const trips = ['route_id,service_id,trip_id,direction_id,trip_short_name'];
     const times = ['trip_id,arrival_time,departure_time,stop_id,stop_sequence'];

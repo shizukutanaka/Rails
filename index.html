@@ -115,6 +115,15 @@ var RailsCore = (function () {
     if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
   }
 
+  // checkCounts と同じ文面の上限問題を、変換前に分かる分だけ先に投げるための道具
+  function overLimitProblem(label, count, max) {
+    return count > max ? label + ' ' + count + ' > ' + max + ' (over limit by ' + (count - max) + ')' : null;
+  }
+  function throwLimitProblems(problems) {
+    problems = problems.filter(function (p) { return p; });
+    if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
+  }
+
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   // 時刻文字列 -> 0:00 からの分 (24:00-27:59 は 1440-1679)。不正なら null。
@@ -550,6 +559,24 @@ var RailsCore = (function () {
     var root = parseOudTree(text);
     var rosen = firstChild(root, 'Rosen');
     if (!rosen) throw new Error('Rosen not found');
+    // 木のノード数だけで超過が確定する分は、列車オブジェクトの構築や
+    // EkiJikoku の解釈を始める前に checkCounts と同じ文面で落とす
+    // (最終の checkCounts は従来どおり残す)。
+    var dias = childNodes(rosen, 'Dia');
+    var earlyProblems = [
+      overLimitProblem('stations', childNodes(rosen, 'Eki').length, MAX_STATIONS),
+      overLimitProblem('types', childNodes(rosen, 'Ressyasyubetsu').length, MAX_TYPES),
+      overLimitProblem('diagrams', dias.length, MAX_DIAGRAMS)
+    ];
+    dias.forEach(function (d, i) {
+      var count = 0;
+      ['Kudari', 'Nobori'].forEach(function (grp) {
+        var holder = firstChild(d, grp);
+        if (holder) count += childNodes(holder, 'Ressya').length;
+      });
+      earlyProblems.push(overLimitProblem('diagram ' + i + ' trains', count, MAX_TRAINS_PER_DIAGRAM));
+    });
+    throwLimitProblems(earlyProblems);
     var data = emptyData();
     data.lineName = rosen.props.Rosenmei || '';
     data.stations = childNodes(rosen, 'Eki').map(function (e) {
