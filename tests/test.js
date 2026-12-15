@@ -1201,6 +1201,51 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     'diagrams 101 > 100 (over limit by 1)',
     'fromGtfs: diagrams が 101 件なら理由つきで拒否'
   );
+
+  // ---- 文字列フィールド長の上限 ----
+  const overText = 'x'.repeat(1001);
+  const limitText = 'x'.repeat(1000);
+  function jsonWithText(set, value) {
+    const data = C.sampleData();
+    set(data, value);
+    return JSON.stringify(data);
+  }
+  function expectExactCapError(makeInput, convert, detail, label) {
+    let err = null;
+    try { convert(makeInput()); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message === 'timetable exceeds import limits: ' + detail,
+      label + (err ? ' (got: ' + err.message + ')' : ' (受理されてしまった)'));
+  }
+  const textFields = [
+    ['lineName', 'lineName', (data, value) => { data.lineName = value; }, data => data.lineName],
+    ['駅名', 'station 0 name', (data, value) => { data.stations[0].name = value; }, data => data.stations[0].name],
+    ['種別名', 'type 0 name', (data, value) => { data.types[0].name = value; }, data => data.types[0].name],
+    ['種別略称', 'type 0 abbr', (data, value) => { data.types[0].abbr = value; }, data => data.types[0].abbr],
+    ['ダイヤ名', 'diagram 0 name', (data, value) => { data.diagrams[0].name = value; }, data => data.diagrams[0].name],
+    ['列車番号', 'diagram 0 train 0 number', (data, value) => { data.diagrams[0].trains[0].number = value; }, data => data.diagrams[0].trains[0].number],
+    ['列車名', 'diagram 0 train 0 name', (data, value) => { data.diagrams[0].trains[0].name = value; }, data => data.diagrams[0].trains[0].name],
+    ['備考', 'diagram 0 train 0 note', (data, value) => { data.diagrams[0].trains[0].note = value; }, data => data.diagrams[0].trains[0].note]
+  ];
+  textFields.forEach(function (field) {
+    expectExactCapError(
+      () => jsonWithText(field[2], overText),
+      C.importJSON,
+      field[1] + ' length 1001 > 1000 (over limit by 1)',
+      'importJSON: ' + field[0] + ' が 1001 字なら理由つきで拒否'
+    );
+    expectCapAccepted(
+      () => jsonWithText(field[2], limitText),
+      C.importJSON,
+      data => field[3](data) === limitText,
+      'importJSON: ' + field[0] + ' が 1000 字なら受理'
+    );
+  });
+  expectExactCapError(
+    () => oudiaCountText(2, 1, 1, 0).replace('Ekimei=駅0', 'Ekimei=' + overText),
+    C.fromOudia,
+    'station 0 name length 1001 > 1000 (over limit by 1)',
+    'fromOudia: Ekimei が 1001 字なら理由つきで拒否'
+  );
 }
 
 
