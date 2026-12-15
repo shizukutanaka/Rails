@@ -100,6 +100,7 @@ var RailsCore = (function () {
   var MAX_TYPES = 100;
   var MAX_DIAGRAMS = 100;
   var MAX_TRAINS_PER_DIAGRAM = 5000;
+  var MAX_TEXT_LENGTH = 1000;
 
   function checkCounts(data) {
     var problems = [];
@@ -111,6 +112,33 @@ var RailsCore = (function () {
     over('diagrams', data.diagrams.length, MAX_DIAGRAMS);
     data.diagrams.forEach(function (dia, i) {
       over('diagram ' + i + ' trains', dia.trains.length, MAX_TRAINS_PER_DIAGRAM);
+    });
+    if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
+    checkTextLengths(data);
+  }
+
+  function checkTextLengths(data) {
+    var problems = [];
+    function over(label, value) {
+      if (typeof value === 'string' && value.length > MAX_TEXT_LENGTH) {
+        problems.push(label + ' length ' + value.length + ' > ' + MAX_TEXT_LENGTH + ' (over limit by ' + (value.length - MAX_TEXT_LENGTH) + ')');
+      }
+    }
+    over('lineName', data.lineName);
+    data.stations.forEach(function (st, i) {
+      over('station ' + i + ' name', st.name);
+    });
+    data.types.forEach(function (ty, i) {
+      over('type ' + i + ' name', ty.name);
+      over('type ' + i + ' abbr', ty.abbr);
+    });
+    data.diagrams.forEach(function (dia, i) {
+      over('diagram ' + i + ' name', dia.name);
+      dia.trains.forEach(function (tr, j) {
+        over('diagram ' + i + ' train ' + j + ' number', tr.number);
+        over('diagram ' + i + ' train ' + j + ' name', tr.name);
+        over('diagram ' + i + ' train ' + j + ' note', tr.note);
+      });
     });
     if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
   }
@@ -1570,6 +1598,7 @@ var RailsCore = (function () {
         tr.stops.length = data.stations.length;
       });
     });
+    checkTextLengths(data);
     return data;
   }
 
