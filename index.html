@@ -978,6 +978,10 @@ var RailsCore = (function () {
     stopTimesRows.forEach(function (r) {
       if (!tripIdSet[r.trip_id]) { noteUnplaced(stopNameById[r.stop_id]); return; }
       if (!chosenTripIds[r.trip_id]) return;
+      var rawStopSequence = r.stop_sequence == null ? '' : r.stop_sequence;
+      if (!/^\d+$/.test(String(rawStopSequence).trim())) {
+        throw new Error('GTFS feed has invalid stop_sequence in stop_times for trip_id ' + r.trip_id + ': ' + JSON.stringify(rawStopSequence));
+      }
       (stopTimesByTrip[r.trip_id] = stopTimesByTrip[r.trip_id] || []).push(r);
     });
     Object.keys(stopTimesByTrip).forEach(function (id) {
