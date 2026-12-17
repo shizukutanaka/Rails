@@ -442,6 +442,44 @@ deepEq(gTE1.stops[2], { s: 1, arr: null, dep: 480 }, 'GTFS E: 始発は発のみ
 deepEq(gTE1.stops[0], { s: 1, arr: 490, dep: null }, 'GTFS E: 終着は着のみ (発は落とす)');
 deepEq(C.stationDepartures(resE.data, 0, 0, 'up'), [], 'GTFS E: 終着駅 (港南) の上り発車は無い');
 
+function gtfsErrorMessage(files) {
+  try { C.fromGtfs(files); } catch (e) { return e.message; }
+  return null;
+}
+function feedWithBadStopSequence(value) {
+  return {
+    'stops.txt': feedA['stops.txt'],
+    'routes.txt': feedA['routes.txt'],
+    'trips.txt': 'route_id,service_id,trip_id,trip_headsign,direction_id,trip_short_name\n' +
+      'R1,X,TBAD,港南,0,501\n',
+    'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n' +
+      'TBAD,,08:00:00,S1,' + value + '\nTBAD,08:16:00,,S4,2\n'
+  };
+}
+['abc', '-5', '1.5', ''].forEach(function (value) {
+  eq(
+    gtfsErrorMessage(feedWithBadStopSequence(value)),
+    'GTFS feed has invalid stop_sequence in stop_times for trip_id TBAD: ' + JSON.stringify(value),
+    'GTFS stop_sequence: ' + (value === '' ? '空文字' : JSON.stringify(value)) + ' は trip_id と値つきで拒否'
+  );
+});
+const feedSeqWhitespace = feedWithBadStopSequence('2');
+feedSeqWhitespace['stop_times.txt'] = feedSeqWhitespace['stop_times.txt'].replace('S1,2\n', 'S1," 1"\n');
+eq(gtfsErrorMessage(feedSeqWhitespace), null, 'GTFS stop_sequence: 前後の空白は許容される');
+
+const feedOtherRouteBadSeq = {
+  'stops.txt': feedA['stops.txt'],
+  'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nR1,青浜,青浜線,2\nR2,山,山線,2\n',
+  'trips.txt': 'route_id,service_id,trip_id,trip_headsign,direction_id,trip_short_name\n' +
+    'R1,X,TOK1,港南,0,601\nR1,X,TOK2,港南,0,602\nR2,X,TOTHER,港南,0,901\n',
+  'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n' +
+    'TOK1,,08:00:00,S1,1\nTOK1,08:16:00,,S4,2\n' +
+    'TOK2,,09:00:00,S1,1\nTOK2,09:16:00,,S4,2\n' +
+    'TOTHER,,06:00:00,S1,abc\nTOTHER,06:16:00,,S4,2\n'
+};
+const resOtherRouteBadSeq = C.fromGtfs(feedOtherRouteBadSeq);
+eq(resOtherRouteBadSeq.report.trainCount, 2, 'GTFS stop_sequence: 他路線の便の不正値では拒否されない');
+
 // ---- GTFS 上限の早期判定 ----
 // 結果側の上限 (checkCounts) で必ず落ちるフィードは、変換前に同じ文面で落ちる。
 // 逆に、変換で消える分 (駅並びに置けない便) を差し引けば上限内になるフィードは受理される。
