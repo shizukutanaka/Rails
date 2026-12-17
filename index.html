@@ -851,7 +851,7 @@ var RailsCore = (function () {
 
   function parseCsv(text) {
     var rows = [], row = [], field = '', inQuotes = false, fieldQuoted = false;
-    var s = String(text);
+    var s = String(text), line = 1, quoteStartLine = 0;
     function pushField() {
       row.push({ value: field, quoted: fieldQuoted });
       field = '';
@@ -859,22 +859,33 @@ var RailsCore = (function () {
     }
     for (var i = 0; i < s.length; i++) {
       var c = s[i];
+      if (c === '\n') line++;
       if (inQuotes) {
         if (c === '"') {
           if (s[i + 1] === '"') { field += '"'; i++; }
           else inQuotes = false;
         } else field += c;
-      } else if (c === '"' && field === '') { inQuotes = true; fieldQuoted = true; }
-      else if (c === ',') pushField();
+      } else if (c === '"' && field === '') {
+        inQuotes = true;
+        fieldQuoted = true;
+        quoteStartLine = line;
+      } else if (c === ',') pushField();
       else if (c === '\n') { pushField(); rows.push(row); row = []; }
       else if (c !== '\r') field += c;
     }
+    if (inQuotes) throw new Error('unterminated quoted field starting at line ' + quoteStartLine);
     if (field !== '' || fieldQuoted || row.length) { pushField(); rows.push(row); }
     return rows;
   }
 
-  function csvObjects(text) {
-    var rows = parseCsv(text).filter(function (r) {
+  function csvObjects(text, name) {
+    var parsed;
+    try {
+      parsed = parseCsv(text);
+    } catch (e) {
+      throw new Error('GTFS feed has invalid CSV in ' + name + ': ' + e.message);
+    }
+    var rows = parsed.filter(function (r) {
       return r.length > 1 || (r.length === 1 && r[0].value.trim() !== '');
     });
     if (!rows.length) return [];
@@ -910,16 +921,16 @@ var RailsCore = (function () {
   function fromGtfs(files) {
     function need(name) {
       if (!files[name]) throw new Error('GTFS feed is missing ' + name);
-      return csvObjects(files[name]);
+      return csvObjects(files[name], name);
     }
     var stopsRows = need('stops.txt');
     var routesRows = need('routes.txt');
     var tripsRows = need('trips.txt');
     var stopTimesRows = need('stop_times.txt');
-    var calendarRows = files['calendar.txt'] ? csvObjects(files['calendar.txt']) : [];
-    var calDateRows = files['calendar_dates.txt'] ? csvObjects(files['calendar_dates.txt']) : [];
-    var agencyRows = files['agency.txt'] ? csvObjects(files['agency.txt']) : [];
-    var freqRows = files['frequencies.txt'] ? csvObjects(files['frequencies.txt']) : [];
+    var calendarRows = files['calendar.txt'] ? csvObjects(files['calendar.txt'], 'calendar.txt') : [];
+    var calDateRows = files['calendar_dates.txt'] ? csvObjects(files['calendar_dates.txt'], 'calendar_dates.txt') : [];
+    var agencyRows = files['agency.txt'] ? csvObjects(files['agency.txt'], 'agency.txt') : [];
+    var freqRows = files['frequencies.txt'] ? csvObjects(files['frequencies.txt'], 'frequencies.txt') : [];
 
     var counters = {
       routesSkipped: 0, tripsFrequency: 0, tripsNoTimes: 0, stopsUnplaced: 0,
