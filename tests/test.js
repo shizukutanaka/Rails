@@ -467,6 +467,33 @@ const feedSeqWhitespace = feedWithBadStopSequence('2');
 feedSeqWhitespace['stop_times.txt'] = feedSeqWhitespace['stop_times.txt'].replace('S1,2\n', 'S1," 1"\n');
 eq(gtfsErrorMessage(feedSeqWhitespace), null, 'GTFS stop_sequence: 前後の空白は許容される');
 
+// 引用符が閉じていない CSV は、残りを黙って1フィールドに飲み込まず、ファイル名と開始行つきで拒否する
+function expectGtfsUnclosedQuote(file, replaceFrom, replaceTo, line, label) {
+  const feed = Object.assign({}, feedA);
+  feed[file] = feed[file].replace(replaceFrom, replaceTo);
+  eq(
+    gtfsErrorMessage(feed),
+    'GTFS feed has invalid CSV in ' + file + ': unterminated quoted field starting at line ' + line,
+    label
+  );
+}
+expectGtfsUnclosedQuote('stops.txt', 'S1,北浜', 'S1,"北浜', 2,
+  'GTFS CSV: stops.txt の未閉じ引用符は理由つきで拒否');
+expectGtfsUnclosedQuote('trips.txt', 'T1,港南', 'T1,"港南', 2,
+  'GTFS CSV: trips.txt の未閉じ引用符は理由つきで拒否');
+expectGtfsUnclosedQuote('stop_times.txt', 'T2,08:37:00', 'T2,"08:37:00', 6,
+  'GTFS CSV: stop_times.txt の未閉じ引用符は理由つきで拒否');
+expectGtfsUnclosedQuote('agency.txt', 'A1,テスト交通', 'A1,"テスト交通', 2,
+  'GTFS CSV: 任意ファイル agency.txt の未閉じ引用符も理由つきで拒否');
+
+// 正しく閉じられた引用符の中では、カンマ・改行・二重引用符エスケープをデータとして読む
+const quotedCsvFeed = Object.assign({}, feedA, {
+  'stops.txt': 'stop_id,stop_name\nS1,"北,浜"\nS2,"改行を\n含む駅"\nS3,"quote ""inside"""\nS4,港南\n'
+});
+deepEq(C.fromGtfs(quotedCsvFeed).data.stations.map(s => s.name),
+  ['北,浜', '改行を\n含む駅', 'quote "inside"', '港南'],
+  'GTFS CSV: 正しい引用符内のカンマ・改行・エスケープは保持する');
+
 const feedOtherRouteBadSeq = {
   'stops.txt': feedA['stops.txt'],
   'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nR1,青浜,青浜線,2\nR2,山,山線,2\n',
