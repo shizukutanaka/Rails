@@ -649,6 +649,14 @@ deepEq(resJ.data, resJ2.data, 'GTFS 振り分け: 他路線と未知の便があ
 
 // ---- GTFS ZIP ----
 const zlib = require('zlib');
+function crc32Test(buf) {
+  let crc = 0xffffffff;
+  for (const byte of buf) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
 function buildZip(entries) {
   const chunks = [], central = [];
   let offset = 0;
@@ -657,11 +665,13 @@ function buildZip(entries) {
     const raw = Buffer.from(e.text, 'utf8');
     const usize = e.fakeUsize == null ? raw.length : e.fakeUsize;
     const data = e.method === 8 ? zlib.deflateRawSync(raw) : raw;
+    const crc = crc32Test(raw);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6);
     local.writeUInt16LE(e.method, 8);
+    local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(usize, 22);
     local.writeUInt16LE(nameBuf.length, 26);
@@ -672,6 +682,7 @@ function buildZip(entries) {
     cen.writeUInt16LE(20, 6);
     cen.writeUInt16LE(0x0800, 8);
     cen.writeUInt16LE(e.method, 10);
+    cen.writeUInt32LE(crc, 16);
     cen.writeUInt32LE(data.length, 20);
     cen.writeUInt32LE(usize, 24);
     cen.writeUInt16LE(nameBuf.length, 28);
@@ -731,6 +742,19 @@ let sizeMismatchError = '';
 try { C.fromGtfsZip(new Uint8Array(zipSizeMismatch)); } catch (e) { sizeMismatchError = e.message; }
 eq(sizeMismatchError, 'corrupt ZIP entry size: agency.txt',
   'GTFS ZIP: 申告サイズと実際の展開サイズが違うエントリは例外');
+
+// CRC だけが食い違う1バイト破損は、内容が CSV として valid でも取り込まない。
+// ここでは到着時刻 08:04 が 09:04 へ変わる mutation を使う (無言で時刻が化ける実害型)。
+const zipCrcProbe = buildZip(Object.keys(feedA).map(k => ({ name: k, text: feedA[k], method: 0 })));
+const probePos = zipCrcProbe.indexOf(Buffer.from('08:04:00', 'ascii'));
+ok(probePos >= 0, 'GTFS ZIP CRC probe: 変異対象の時刻が fixture にある');
+const zipCrcMutated = Buffer.from(zipCrcProbe);
+zipCrcMutated.write('09:04:00', probePos, 'ascii');
+deepEq(C.fromGtfsZip(new Uint8Array(zipCrcProbe)).data, resA.data, 'GTFS ZIP: CRC が正しい stored 入力は受理される');
+let crcMismatchError = '';
+try { C.fromGtfsZip(new Uint8Array(zipCrcMutated)); } catch (e) { crcMismatchError = e.message; }
+eq(crcMismatchError, 'corrupt ZIP entry CRC: stop_times.txt',
+  'GTFS ZIP: CRC が食い違う1バイト破損は理由つきで拒否');
 let bigStops = 'stop_id,stop_name\n';
 ['北浜', '中央', '南町', '港南'].forEach((nm, i) => { bigStops += 'S' + (i + 1) + ',' + nm + '\n'; });
 for (let i = 1; i <= 5000; i++) bigStops += 'X' + i + ',ダミー駅' + i + '\n';
