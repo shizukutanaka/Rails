@@ -821,6 +821,7 @@ var RailsCore = (function () {
       if (p + 46 > bytes.length || readU32(bytes, p) !== 0x02014b50) throw new Error('corrupt ZIP central directory');
       var flags = readU16(bytes, p + 8);
       var method = readU16(bytes, p + 10);
+      var crc = readU32(bytes, p + 16);
       var csize = readU32(bytes, p + 20);
       var usize = readU32(bytes, p + 24);
       var nlen = readU16(bytes, p + 28), xlen = readU16(bytes, p + 30), clen = readU16(bytes, p + 32);
@@ -843,6 +844,7 @@ var RailsCore = (function () {
       else if (method === 8) content = inflateRaw(raw);
       else throw new Error('unsupported ZIP compression method ' + method + ': ' + name);
       if (content.length !== usize) throw new Error('corrupt ZIP entry size: ' + name);
+      if (crc32(content) !== crc) throw new Error('corrupt ZIP entry CRC: ' + name);
       if (content.length > GTFS_LIMITS.fileBytes) throw new Error('file too large in ZIP: ' + name);
       files[base] = content;
     }
