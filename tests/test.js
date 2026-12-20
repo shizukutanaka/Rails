@@ -647,6 +647,42 @@ const resJ2 = C.fromGtfs({
 });
 deepEq(resJ.data, resJ2.data, 'GTFS 振り分け: 他路線と未知の便があっても取り込み結果は変わらない');
 
+// 同じ便が同じ駅に2回以上停まる stop_times (循環便やスイッチバックで現実に起こる形):
+// 「1列車×駅は1スロット」のモデル上2回目は表現できないため、最初の停車を保持し、
+// 2回目以降は取り込まず件数を報告する (黙って上書きして始発の発時刻を消さない)。
+const feedRep = {
+  'stops.txt': 'stop_id,stop_name\nS1,北浜\nS2,中央\nS3,南町\n',
+  'routes.txt': feedA['routes.txt'],
+  'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n' +
+    'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+  'trips.txt': 'route_id,service_id,trip_id,trip_headsign,direction_id,trip_short_name\n' +
+    'R1,WD,TR1,南町,0,501\nR1,WD,TR2,北浜,0,502\n',
+  'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\n' +
+    // TR1: S2 が2回現れる便。2回目の行には範囲外の時刻 (28:30) を入れ、
+    // スキップした行の時刻パースで timesDropped が動かないことも確かめる
+    'TR1,,08:00:00,S1,1,0,0\nTR1,08:05:00,08:05:00,S2,2,0,0\nTR1,08:10:00,,S3,3,0,0\nTR1,28:30:00,,S2,4,0,0\n' +
+    // TR2: 循環形 (始発駅=終着駅、S1→S2→S1)。2回目の S1 は始発の発時刻を上書きしてはいけない
+    'TR2,,09:00:00,S1,1,0,0\nTR2,09:05:00,09:05:00,S2,2,0,0\nTR2,09:10:00,,S1,3,0,0\n'
+};
+const resRep = C.fromGtfs(feedRep);
+const repTrains = resRep.data.diagrams[0].trains;
+const gTR1 = repTrains.find(t => t.number === '501');
+const gTR2 = repTrains.find(t => t.number === '502');
+deepEq(gTR1.stops[1], { s: 1, arr: 485, dep: 485 }, 'GTFS 繰り返し停車: 2回現れる駅は最初の停車の時刻が保持される');
+deepEq(gTR1.stops[0], { s: 1, arr: null, dep: 480 }, 'GTFS 繰り返し停車: 繰り返しのある便でも始発は発のみ');
+deepEq(gTR1.stops[2], { s: 1, arr: 490, dep: null }, 'GTFS 繰り返し停車: 繰り返しのある便でも終着は着のみ');
+eq(gTR2.stops[0].dep, 540, 'GTFS 繰り返し停車: 循環便 (S1→S2→S1) で始発の発時刻 9:00 が消えない');
+eq(gTR2.stops[0].arr, null, 'GTFS 繰り返し停車: 循環便の始発スロットに2回目の着時刻が上書きされない');
+const itemsRep = {};
+resRep.report.items.forEach(i => { itemsRep[i.code] = i; });
+eq(itemsRep['stops-repeated-in-trip'] && itemsRep['stops-repeated-in-trip'].count, 2,
+  'GTFS 繰り返し停車: 取り込まなかった2回目以降の停車が件数つきで報告される');
+ok(!itemsRep['times-dropped'], 'GTFS 繰り返し停車: スキップした行の時刻はパースされない (times-dropped は動かない)');
+ok(!itemsRep['times-missing'], 'GTFS 繰り返し停車: スキップした行は times-missing も動かさない');
+const itemsA2 = {};
+resA.report.items.forEach(i => { itemsA2[i.code] = i; });
+ok(!itemsA2['stops-repeated-in-trip'], 'GTFS 繰り返し停車: 繰り返しの無い通常便では報告されない');
+
 // ---- GTFS ZIP ----
 const zlib = require('zlib');
 function crc32Test(buf) {
