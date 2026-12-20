@@ -936,7 +936,7 @@ var RailsCore = (function () {
 
     var counters = {
       routesSkipped: 0, tripsFrequency: 0, tripsNoTimes: 0, stopsUnplaced: 0,
-      stopsMerged: 0, timesDropped: 0, timesRounded: 0, timesMissing: 0,
+      stopsMerged: 0, stopsRepeated: 0, timesDropped: 0, timesRounded: 0, timesMissing: 0,
       directionsCorrected: 0
     };
     var skippedRouteNames = [], unplacedStopNames = [];
@@ -1128,9 +1128,16 @@ var RailsCore = (function () {
       var i;
       for (i = 0; i < n; i++) train.stops[i].s = STOP.SKIP;
       var served = [];
+      // 「1列車×駅は1スロット」のモデル上、同じ駅への2回目以降の停車は表現できない
+      // (循環便やスイッチバックで現実に起こる)。黙って上書きすると始発の発時刻等が
+      // 消えるため、最初の停車を保持し、2回目以降は取り込まず件数だけ報告する。
+      // スキップした行の時刻はパースしない (timesDropped 等のカウンタを動かさない)。
+      var takenIx = {};
       stopTimesByTrip[t.trip_id].forEach(function (r) {
         var ix = stopIndexById[r.stop_id];
         if (ix == null) { noteUnplaced(stopNameById[r.stop_id]); return; }
+        if (takenIx[ix]) { counters.stopsRepeated++; return; }
+        takenIx[ix] = true;
         var arr = parseGtfsTime(r.arrival_time, counters);
         var dep = parseGtfsTime(r.departure_time, counters);
         if (!r.arrival_time && !r.departure_time) counters.timesMissing++;
@@ -1233,6 +1240,7 @@ var RailsCore = (function () {
     item('trips-no-times', counters.tripsNoTimes);
     item('stops-unplaced', counters.stopsUnplaced, unplacedStopNames);
     item('stops-merged', counters.stopsMerged);
+    item('stops-repeated-in-trip', counters.stopsRepeated);
     item('times-dropped', counters.timesDropped);
     item('times-seconds-rounded', counters.timesRounded);
     item('times-missing', counters.timesMissing);
@@ -1705,6 +1713,7 @@ var RailsCore = (function () {
       repTripsNoTimes: '停車を取り込めなかった便 {0}件は取り込みませんでした',
       repStopsUnplaced: '駅の並びに置けなかった停車 {0}件を取り込めませんでした (駅: {1})',
       repStopsMerged: '同名の駅 {0}件を既存の駅にまとめました',
+      repStopsRepeated: '同じ列車が同じ駅に2回以上停まる停車 {0}件は、最初の停車だけを取り込みました',
       repDirectionsCorrected: '方向の表示 (direction_id) が実際の運行と逆だった便 {0}件は、停車順から判定し直しました',
       repTimesDropped: '取り込めなかった時刻 {0}件 (対応範囲 3:00〜27:59 の外、または形式が不正)',
       repTimesRounded: '秒単位の時刻 {0}件を分に丸めました',
@@ -1750,6 +1759,7 @@ var RailsCore = (function () {
       repTripsNoTimes: '{0} trip(s) had no importable stops and were skipped',
       repStopsUnplaced: '{0} stop time(s) could not be placed on the line and were skipped (stops: {1})',
       repStopsMerged: '{0} stop(s) with duplicate names were merged into existing stations',
+      repStopsRepeated: '{0} stop time(s) where the same train stops at the same station again were skipped; only the first stop was imported',
       repDirectionsCorrected: '{0} trip(s) had a direction_id opposite to their actual travel direction and were re-derived from their stop order',
       repTimesDropped: '{0} time(s) could not be imported (outside 3:00-27:59 or invalid format)',
       repTimesRounded: '{0} time(s) with seconds were rounded to minutes',
@@ -2333,7 +2343,8 @@ var RailsCore = (function () {
   var GTFS_REP_KEYS = {
     'routes-skipped': 'repRoutesSkipped', 'trips-frequency': 'repTripsFrequency',
     'trips-no-times': 'repTripsNoTimes', 'stops-unplaced': 'repStopsUnplaced',
-    'stops-merged': 'repStopsMerged', 'times-dropped': 'repTimesDropped',
+    'stops-merged': 'repStopsMerged', 'stops-repeated-in-trip': 'repStopsRepeated',
+    'times-dropped': 'repTimesDropped',
     'directions-corrected': 'repDirectionsCorrected',
     'times-seconds-rounded': 'repTimesRounded', 'times-missing': 'repTimesMissing',
     'calendar-exceptions': 'repCalExceptions', 'services-merged': 'repServicesMerged'
