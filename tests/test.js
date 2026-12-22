@@ -355,6 +355,47 @@ deepEq(gDeps.map(d => d.dest), ['港南', '中央'], 'GTFS: 駅時刻表の行�
 deepEq(resA.report.items, [], 'GTFS: 欠落のないフィードは報告ゼロ');
 eq(resA.report.trainCount, 4, 'GTFS: 列車数');
 
+function gtfsArbitraryIdFeed(ids) {
+  ids = ids || {};
+  const stopId = ids.stop || 'S1';
+  const tripId = ids.trip || 'T1';
+  const routeId = ids.route || 'R1';
+  return {
+    'stops.txt': 'stop_id,stop_name\n' + stopId + ',北浜\nS2,港南\n',
+    'routes.txt': 'route_id,route_short_name,route_long_name,route_type\n' + routeId + ',試験,試験線,2\n',
+    'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n' +
+      'WD,1,1,1,1,1,0,0,20260101,20261231\n',
+    'trips.txt': 'route_id,service_id,trip_id,direction_id,trip_short_name\n' +
+      routeId + ',WD,' + tripId + ',0,101\n',
+    'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n' +
+      tripId + ',,08:00:00,' + stopId + ',1\n' +
+      tripId + ',08:10:00,,S2,2\n'
+  };
+}
+function gtfsImportSummary(files) {
+  try {
+    const res = C.fromGtfs(files);
+    return {
+      stations: res.data.stations.map(s => s.name),
+      trainCount: res.report.trainCount,
+      diagramNames: res.data.diagrams.map(d => d.name)
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+const gtfsArbitraryIdExpected = gtfsImportSummary(gtfsArbitraryIdFeed({}));
+deepEq(gtfsArbitraryIdExpected, { stations: ['北浜', '港南'], trainCount: 1, diagramNames: ['平日'] },
+  'GTFS ID: 通常 ID の最小フィードは駅名・列車数・ダイヤ名が取り込める');
+[['stop', 'stop_id'], ['trip', 'trip_id'], ['route', 'route_id']].forEach(pair => {
+  ['__proto__', 'constructor'].forEach(id => {
+    const ids = {};
+    ids[pair[0]] = id;
+    deepEq(gtfsImportSummary(gtfsArbitraryIdFeed(ids)), gtfsArbitraryIdExpected,
+      'GTFS ID: ' + pair[1] + ' が ' + id + ' でも通常 ID と同じ取り込み結果');
+  });
+});
+
 // 取り込めない要素は件数と理由つきで報告される
 const feedB = {
   'stops.txt': 'stop_id,stop_name\nS1,北浜\nS2,中央\nS3,南町\nS4,港南\nS5,中央\nSX,分岐駅\n',

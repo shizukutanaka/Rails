@@ -953,21 +953,21 @@ var RailsCore = (function () {
       if (problems.length) throw new Error('timetable exceeds import limits: ' + problems.join('; '));
     }
 
-    var stopNameById = {};
+    var stopNameById = Object.create(null);
     stopsRows.forEach(function (r) {
       if (r.stop_id) stopNameById[r.stop_id] = r.stop_name || r.stop_id;
     });
 
-    var tripIdSet = {};
+    var tripIdSet = Object.create(null);
     tripsRows.forEach(function (t) { if (t.trip_id) tripIdSet[t.trip_id] = true; });
 
-    var freqTripIds = {};
+    var freqTripIds = Object.create(null);
     freqRows.forEach(function (r) { if (r.trip_id) freqTripIds[r.trip_id] = true; });
 
     // 路線は1つだけ: 便が最も多い路線を取り込み、他は報告する
-    var routeById = {};
+    var routeById = Object.create(null);
     routesRows.forEach(function (r) { if (r.route_id) routeById[r.route_id] = r; });
-    var tripsByRoute = {};
+    var tripsByRoute = Object.create(null);
     tripsRows.forEach(function (t) {
       if (t.trip_id) (tripsByRoute[t.route_id] = tripsByRoute[t.route_id] || []).push(t);
     });
@@ -981,13 +981,13 @@ var RailsCore = (function () {
       skippedRouteNames.push(rr ? (rr.route_long_name || rr.route_short_name || id) : id);
     });
     var route = routeById[routeId] || {};
-    var chosenTripIds = {};
+    var chosenTripIds = Object.create(null);
     tripsByRoute[routeId].forEach(function (t) { chosenTripIds[t.trip_id] = true; });
 
     // stop_times の振り分けは取り込む路線の便だけに行う。他路線の便は振り分けても
     // 使われないため、全便分を保持・ソートするとフィード全体の行数に比例した
     // 時間とメモリを食う。便が存在しない行の報告 (stops-unplaced) は従来どおり数える。
-    var stopTimesByTrip = {};
+    var stopTimesByTrip = Object.create(null);
     stopTimesRows.forEach(function (r) {
       if (!tripIdSet[r.trip_id]) { noteUnplaced(stopNameById[r.stop_id]); return; }
       if (!chosenTripIds[r.trip_id]) return;
@@ -1022,7 +1022,7 @@ var RailsCore = (function () {
       return null;
     }
     function seqStopIds(t) {
-      var seen = {}, out = [];
+      var seen = Object.create(null), out = [];
       stopTimesByTrip[t.trip_id].forEach(function (r) {
         if (!seen[r.stop_id]) { seen[r.stop_id] = true; out.push(r.stop_id); }
       });
@@ -1038,7 +1038,7 @@ var RailsCore = (function () {
     var anchorIds = seqStopIds(anchor);
     if (rawDirection(anchor) === 'up') anchorIds.reverse();
 
-    var stationNames = [], stopIndexById = {};
+    var stationNames = [], stopIndexById = Object.create(null);
     anchorIds.forEach(function (id) {
       var nm = stopNameById[id];
       if (nm == null) return;
@@ -1082,12 +1082,12 @@ var RailsCore = (function () {
 
     // 運行区分 (service_id) -> ダイヤ。calendar の曜日パターンでまとめ、
     // calendar_dates の例外 (特定日の増減) は表現できないので件数だけ報告する。
-    var calByService = {};
+    var calByService = Object.create(null);
     calendarRows.forEach(function (r) {
       calByService[r.service_id] = [r.monday, r.tuesday, r.wednesday, r.thursday, r.friday, r.saturday, r.sunday]
         .map(function (v) { return v === '1'; });
     });
-    var datesService = {};
+    var datesService = Object.create(null);
     calDateRows.forEach(function (r) { datesService[r.service_id] = true; });
     function patternKey(serviceId) {
       var days = calByService[serviceId];
@@ -1132,7 +1132,7 @@ var RailsCore = (function () {
       // (循環便やスイッチバックで現実に起こる)。黙って上書きすると始発の発時刻等が
       // 消えるため、最初の停車を保持し、2回目以降は取り込まず件数だけ報告する。
       // スキップした行の時刻はパースしない (timesDropped 等のカウンタを動かさない)。
-      var takenIx = {};
+      var takenIx = Object.create(null);
       stopTimesByTrip[t.trip_id].forEach(function (r) {
         var ix = stopIndexById[r.stop_id];
         if (ix == null) { noteUnplaced(stopNameById[r.stop_id]); return; }
@@ -1175,7 +1175,7 @@ var RailsCore = (function () {
     // 変換後に残る列車は「駅並びに置ける停車を持つ便」ちょうどそのものであり、
     // ダイヤ数・ダイヤごとの列車数もこの時点で確定する。上限超過が確定する場合は
     // 重い変換 (convertTrip) を始める前に落とす (最終の checkCounts は従来どおり残す)。
-    var viableByKey = {}, viableKeys = [];
+    var viableByKey = Object.create(null), viableKeys = [];
     candidates.forEach(function (t) {
       var key = patternKey(t.service_id);
       if (!viableByKey[key]) { viableByKey[key] = 0; viableKeys.push(key); }
@@ -1189,10 +1189,10 @@ var RailsCore = (function () {
     });
     throwLimitProblems(earlyProblems);
 
-    var diagramGroups = {}, diagramOrder = [], servicesPerKey = {};
+    var diagramGroups = Object.create(null), diagramOrder = [], servicesPerKey = Object.create(null);
     candidates.forEach(function (t) {
       var key = patternKey(t.service_id);
-      if (!diagramGroups[key]) { diagramGroups[key] = []; diagramOrder.push(key); servicesPerKey[key] = {}; }
+      if (!diagramGroups[key]) { diagramGroups[key] = []; diagramOrder.push(key); servicesPerKey[key] = Object.create(null); }
       servicesPerKey[key][t.service_id] = true;
       var train = convertTrip(t);
       if (train) diagramGroups[key].push(train);
