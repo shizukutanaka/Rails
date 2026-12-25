@@ -859,6 +859,22 @@ deepEq(expSample.report.items,
   [{ code: 'types-not-exported', count: 3, names: ['普通', '快速', '特急'] }],
   'GTFS書出: サンプルで書き出せないのは種別だけ');
 
+function protoNameExport(names) {
+  const data = { lineName: '名前線', stations: names.map(name => ({ name: name })), types: [], diagrams: [] };
+  const item = C.toGtfs(data).report.items.find(i => i.code === 'stations-duplicate-names');
+  return item ? { count: item.count, names: item.names } : null;
+}
+['constructor', '__proto__', 'toString'].forEach(name => {
+  eq(protoNameExport([name]), null, 'GTFS書出: prototype 名の単独駅 ' + name + ' は重複扱いしない');
+});
+deepEq(['constructor', '__proto__', 'toString'].map(name => protoNameExport([name, name])), [
+  { count: 1, names: ['constructor'] },
+  { count: 1, names: ['__proto__'] },
+  { count: 1, names: ['toString'] }
+], 'GTFS書出: prototype 名の同名2駅は重複1件だけ報告');
+deepEq(protoNameExport(['Alpha', 'Alpha']), { count: 1, names: ['Alpha'] },
+  'GTFS書出: 通常名の同名2駅は従来どおり重複として報告');
+
 // GTFS 往復 (種別は GTFS に無い概念なので、再読み込み時に作られる1種別と typeIndex 0 に置き換えて比較する)
 function normalizeGtfs(data) {
   const norm = normalize(data);

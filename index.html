@@ -1333,7 +1333,7 @@ var RailsCore = (function () {
       noTrainDiaNames = [], dupStationNames = [], unservedStationNames = [], noStopTrainNames = [];
 
     // 同名の駅は再読み込み時に最初の同名駅へ統合される
-    var seenNames = {};
+    var seenNames = Object.create(null);
     data.stations.forEach(function (st) {
       if (seenNames[st.name]) {
         counters.dupStations++;
