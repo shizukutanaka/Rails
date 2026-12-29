@@ -1431,5 +1431,41 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
 }
 
 
+// ---- 書き出し側の上限 ----
+{
+  function expectExportExactCapError(convert, data, detail, label) {
+    let err = null;
+    try { convert(data); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message === 'timetable exceeds import limits: ' + detail,
+      label + (err ? ' (got: ' + err.message + ')' : ' (書き出せてしまった)'));
+  }
+
+  const overNameData = C.sampleData();
+  overNameData.stations[0].name = 'x'.repeat(1001);
+  const overNameDetail = 'station 0 name length 1001 > 1000 (over limit by 1)';
+  expectExportExactCapError(C.exportJSON, overNameData, overNameDetail,
+    'exportJSON: 駅名が 1001 字なら取り込み側と同一文面で拒否');
+
+  const countOverData = {
+    lineName: '上限線',
+    stations: Array.from({ length: 1001 }, (_, i) => ({ name: '駅' + i })),
+    types: [{ name: '普通', abbr: '普', color: '#000000' }],
+    diagrams: [{ name: '平日', trains: [] }]
+  };
+  expectExportExactCapError(C.exportJSON, countOverData, 'stations 1001 > 1000 (over limit by 1)',
+    'exportJSON: stations が 1001 件なら取り込み側と同一文面で拒否');
+
+  const limitNameData = C.sampleData();
+  limitNameData.stations[0].name = 'x'.repeat(1000);
+  deepEq(C.importJSON(C.exportJSON(limitNameData)), limitNameData,
+    'exportJSON: 駅名がちょうど 1000 字なら書き出せ importJSON と往復一致');
+
+  expectExportExactCapError(C.toGtfs, overNameData, overNameDetail,
+    'toGtfs: 駅名が 1001 字なら取り込み側と同一文面で拒否');
+  expectExportExactCapError(C.toGtfsZip, overNameData, overNameDetail,
+    'toGtfsZip: 駅名が 1001 字なら取り込み側と同一文面で拒否');
+}
+
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

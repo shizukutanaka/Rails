@@ -1322,6 +1322,7 @@ var RailsCore = (function () {
   }
 
   function toGtfs(data) {
+    checkCounts(data);
     var types = data.types || [];
     var n = data.stations.length;
     var counters = {
@@ -1567,6 +1568,7 @@ var RailsCore = (function () {
 
   // ---- JSON ----
   function exportJSON(data) {
+    checkCounts(data);
     return JSON.stringify(data, null, 2);
   }
   function importJSON(text) {
@@ -2312,7 +2314,8 @@ var RailsCore = (function () {
   }
 
   document.getElementById('btnSaveJson').addEventListener('click', function () {
-    download((data.lineName || 'timetable') + '.json', C.exportJSON(data), 'application/json');
+    try { download((data.lineName || 'timetable') + '.json', C.exportJSON(data), 'application/json'); }
+    catch (err) { alert(t('exportFailed') + err.message); }
   });
   document.getElementById('btnExportOud').addEventListener('click', function () {
     try { download((data.lineName || 'timetable') + '.oud', C.toOudia(data)); }
@@ -2387,9 +2390,11 @@ var RailsCore = (function () {
     return lines.join('\n');
   }
   document.getElementById('btnExportGtfs').addEventListener('click', function () {
-    var res = C.toGtfsZip(data);
-    downloadBytes((data.lineName || 'timetable') + '-gtfs.zip', res.bytes);
-    alert(gtfsExportReportText(res.report));
+    try {
+      var res = C.toGtfsZip(data);
+      downloadBytes((data.lineName || 'timetable') + '-gtfs.zip', res.bytes);
+      alert(gtfsExportReportText(res.report));
+    } catch (err) { alert(t('exportFailed') + err.message); }
   });
   document.getElementById('btnImportGtfs').addEventListener('click', function () {
     document.getElementById('fileGtfs').click();
