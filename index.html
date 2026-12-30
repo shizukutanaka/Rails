@@ -1682,6 +1682,7 @@ var RailsCore = (function () {
     fromGtfs: fromGtfs, fromGtfsZip: fromGtfsZip,
     toGtfs: toGtfs, toGtfsZip: toGtfsZip, formatGtfsTime: formatGtfsTime,
     exportJSON: exportJSON, importJSON: importJSON,
+    checkCounts: checkCounts,
     sampleData: sampleData
   };
 })();
@@ -1853,6 +1854,7 @@ var RailsCore = (function () {
   }
   function save() {
     try {
+      C.checkCounts(data);
       localStorage.setItem(LS_KEY, JSON.stringify(data));
       if (storageWarningKey) { storageWarningKey = null; updateStorageWarning(); }
     } catch (e) {

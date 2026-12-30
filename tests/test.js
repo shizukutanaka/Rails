@@ -1467,5 +1467,34 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
 }
 
 
+// ---- localStorage 保存側が使う上限検査の公開 ----
+{
+  eq(typeof C.checkCounts, 'function', 'checkCounts: RailsCore から公開されている');
+
+  let acceptedError = null;
+  try { C.checkCounts(C.sampleData()); } catch (e) { acceptedError = e; }
+  eq(acceptedError, null, 'checkCounts: 上限内のデータは合格');
+
+  function expectCheckCountsError(data, detail, label) {
+    let err = null;
+    try { C.checkCounts(data); } catch (e) { err = e; }
+    ok(err instanceof Error && err.message === 'timetable exceeds import limits: ' + detail,
+      label + (err ? ' (got: ' + err.message + ')' : ' (合格してしまった)'));
+  }
+
+  const overStationName = C.sampleData();
+  overStationName.stations[0].name = 'x'.repeat(1001);
+  expectCheckCountsError(overStationName,
+    'station 0 name length 1001 > 1000 (over limit by 1)',
+    'checkCounts: 駅名が 1001 字なら理由つきで throw');
+
+  const overStations = C.sampleData();
+  overStations.stations = Array.from({ length: 1001 }, (_, i) => ({ name: '駅' + i }));
+  expectCheckCountsError(overStations,
+    'stations 1001 > 1000 (over limit by 1)',
+    'checkCounts: stations が 1001 件なら理由つきで throw');
+}
+
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
