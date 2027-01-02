@@ -1464,6 +1464,13 @@ eq(expLossy.report.diagramCount, 3, 'GTFS書出(損失): 書き出されたダ�
     'toGtfs: 駅名が 1001 字なら取り込み側と同一文面で拒否');
   expectExportExactCapError(C.toGtfsZip, overNameData, overNameDetail,
     'toGtfsZip: 駅名が 1001 字なら取り込み側と同一文面で拒否');
+
+  expectExportExactCapError(C.toOudia, overNameData, overNameDetail,
+    'toOudia: 駅名が 1001 字なら取り込み側と同一文面で拒否');
+  expectExportExactCapError(C.toOudia, countOverData, 'stations 1001 > 1000 (over limit by 1)',
+    'toOudia: stations が 1001 件なら取り込み側と同一文面で拒否');
+  eq(C.fromOudia(C.toOudia(limitNameData)).stations[0].name, limitNameData.stations[0].name,
+    'toOudia: 駅名がちょうど 1000 字なら書き出せ fromOudia と往復一致');
 }
 
 

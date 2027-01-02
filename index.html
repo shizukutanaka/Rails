@@ -465,6 +465,7 @@ var RailsCore = (function () {
   }
 
   function toOudia(data) {
+    checkCounts(data);
     var lines = [];
     lines.push('FileType=OuDia.1.02');
     lines.push('Rosen.');
